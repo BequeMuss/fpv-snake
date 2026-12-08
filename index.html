@@ -114,7 +114,7 @@
 
         <div class="title-rule"><i></i><em>FIRST-PERSON · ONE MORE BITE</em><i></i></div>
 
-        <p class="lede">The snake you remember — seen through its own eyes. Eat apples, grow longer, and don't bite your tail.</p>
+        <p class="lede">The snake you remember — seen through its own eyes. Eat fruit, grow longer, and don't bite your tail.</p>
 
         <div class="controls-grid">
           <div class="control-card">
@@ -137,6 +137,9 @@
             <span class="btn-label">START GAME</span>
             <span class="btn-arrow">▶</span>
           </button>
+          <button class="btn ghost" id="design-btn" type="button">
+            <span class="btn-label">DESIGN</span>
+          </button>
         </div>
 
         <div class="start-meta">
@@ -149,14 +152,48 @@
       </div>
     </section>
 
+    <section id="screen-design" class="screen">
+      <div class="modal design-modal">
+        <div class="modal-eyebrow">MAKE IT YOURS</div>
+        <h2 class="modal-title">DESIGN LAB</h2>
+        <p class="modal-copy">Pick a look — everything applies instantly and is saved on this device.</p>
+
+        <div class="design-section">
+          <div class="design-label"><span>SNAKE COLOR</span><b id="snake-color-name">CLASSIC</b></div>
+          <div id="snake-options" class="swatch-row"></div>
+        </div>
+
+        <div class="design-section">
+          <div class="design-label"><span>FRUIT SKIN</span><b id="fruit-name">MIXED</b></div>
+          <div id="fruit-options" class="chip-row"></div>
+        </div>
+
+        <div class="design-section">
+          <div class="design-label"><span>FRUIT ON BOARD</span><b id="count-name">3</b></div>
+          <div id="count-options" class="segmented"></div>
+        </div>
+
+        <div class="design-section">
+          <div class="design-label"><span>BACKGROUND</span><b id="theme-name">GARDEN</b></div>
+          <div id="theme-options" class="theme-row"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn primary" id="design-done-btn" type="button">DONE</button>
+        </div>
+        <div class="modal-foot">CHANGES APPLY INSTANTLY · SAVED LOCALLY</div>
+      </div>
+    </section>
+
     <section id="screen-pause" class="screen">
       <div class="modal">
         <div class="modal-eyebrow">TAKING A BREATHER</div>
         <h2 class="modal-title">PAUSED</h2>
-        <p class="modal-copy">The apples aren't going anywhere.</p>
+        <p class="modal-copy">The fruit isn't going anywhere.</p>
         <div class="modal-actions">
           <button class="btn primary" id="resume-btn" type="button">RESUME</button>
           <button class="btn ghost" id="restart-pause-btn" type="button">RESTART</button>
+          <button class="btn ghost" id="design-pause-btn" type="button">DESIGN</button>
         </div>
         <div class="modal-foot">PRESS <kbd>P</kbd> TO RESUME</div>
       </div>
@@ -177,7 +214,7 @@
 
         <div class="result-grid">
           <div><label>LENGTH</label><b id="over-length">5</b></div>
-          <div><label>APPLES</label><b id="over-food">0</b></div>
+          <div><label>FRUIT</label><b id="over-food">0</b></div>
           <div><label>BEST</label><b id="over-best">0</b></div>
         </div>
 

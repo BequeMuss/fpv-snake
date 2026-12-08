@@ -25,6 +25,75 @@ const dampAngle = (current, target, lambda, dt) => {
   return current + delta * (1 - Math.exp(-lambda * dt));
 };
 const padScore = (n) => String(Math.max(0, Math.floor(n))).padStart(6, '0');
+const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
+
+/* ═══════════════════════════════════════════════════════════════
+   DESIGN OPTIONS
+   ═══════════════════════════════════════════════════════════════ */
+const DEFAULT_OPTIONS = { snake: 'classic', fruit: 'mixed', fruitCount: 3, theme: 'garden' };
+
+const SNAKE_PALETTES = {
+  classic: { name: 'CLASSIC', colors: [0x63c24a, 0x50a63a, 0x438c31], head: 0x74cf55 },
+  emerald: { name: 'EMERALD', colors: [0x39d6a0, 0x26b98a, 0x1a8f6b], head: 0x4fe6b4 },
+  royal:   { name: 'ROYAL',   colors: [0x5a8cff, 0x4270e6, 0x2f55b8], head: 0x6fa1ff },
+  grape:   { name: 'GRAPE',   colors: [0xb06bff, 0x9450e6, 0x7138b8], head: 0xc48bff },
+  lava:    { name: 'LAVA',    colors: [0xff9a3c, 0xf5762a, 0xc64f18], head: 0xffb05c },
+  candy:   { name: 'CANDY',   colors: [0xff8fc4, 0xf26ba8, 0xc94a86], head: 0xffa8d2 },
+  gold:    { name: 'GOLD',    colors: [0xffd95c, 0xf2bd37, 0xcf9418], head: 0xffe585 },
+};
+
+const FRUIT_INFO = {
+  apple:  { name: 'APPLE',  map: '#d9453d', spark: [0xd9453d, 0x7ecf5c, 0xf7f0dc, 0xffd66b] },
+  orange: { name: 'ORANGE', map: '#f08a2a', spark: [0xf08a2a, 0xffc04d, 0x7ecf5c, 0xfff3d0] },
+  banana: { name: 'BANANA', map: '#f5d23c', spark: [0xf5d23c, 0xfff2a8, 0xd6b02a, 0xfff8dd] },
+  berry:  { name: 'BERRY',  map: '#a24bd6', spark: [0xa24bd6, 0xd38cff, 0x7ecf5c, 0xf7f0dc] },
+  melon:  { name: 'MELON',  map: '#6dbb4a', spark: [0x6dbb4a, 0xff7b7b, 0xf7f0dc, 0xd7f0b0] },
+  cherry: { name: 'CHERRY', map: '#e03a52', spark: [0xe03a52, 0xff7d8e, 0x4fa33c, 0xffe3e8] },
+};
+const FRUIT_KINDS = Object.keys(FRUIT_INFO);
+
+const THEMES = {
+  garden: {
+    name: 'GARDEN', zenith: 0x2b78d1, mid: 0x7dbff5, horizon: 0xfaebc7, sunTint: 0xffc975,
+    fog: 0xd7ecff, fogNear: 46, fogFar: 140,
+    hemiSky: 0xe9f6ff, hemiGround: 0x71944a, hemiInt: 0.95,
+    sun: 0xfff1d0, sunInt: 1.95, fill: 0xcfe7ff, fillInt: 0.55,
+    grass: 0xffffff, board: 0xf2e8d4, wood: 0x9b6a45, woodDark: 0x7c5134,
+    cloud: 0xffffff, sunSprite: 0xfff2c4, sunSpriteOp: 0.8, exposure: 1.02,
+  },
+  sunset: {
+    name: 'SUNSET', zenith: 0x3a2b72, mid: 0xd9743f, horizon: 0xffd9a0, sunTint: 0xffb066,
+    fog: 0xf0b27a, fogNear: 40, fogFar: 128,
+    hemiSky: 0xffd9b0, hemiGround: 0x6b5836, hemiInt: 0.82,
+    sun: 0xffb877, sunInt: 1.75, fill: 0xb87cff, fillInt: 0.45,
+    grass: 0xc7a86a, board: 0xf0d8b4, wood: 0x8c5a3c, woodDark: 0x6b4029,
+    cloud: 0xffd9c0, sunSprite: 0xffd18a, sunSpriteOp: 0.95, exposure: 1.05,
+  },
+  night: {
+    name: 'NIGHT', zenith: 0x070e28, mid: 0x162a5c, horizon: 0x3c5c8c, sunTint: 0xbcd4ff,
+    fog: 0x14213d, fogNear: 32, fogFar: 118,
+    hemiSky: 0x5a74a8, hemiGround: 0x2c4030, hemiInt: 0.85,
+    sun: 0xb4ccff, sunInt: 1.25, fill: 0x6a7cb8, fillInt: 0.45,
+    grass: 0x4a6a4c, board: 0x8a9a80, wood: 0x5a554e, woodDark: 0x403c37,
+    cloud: 0x4a5a86, sunSprite: 0xdfe9ff, sunSpriteOp: 0.7, exposure: 1.1,
+  },
+  snow: {
+    name: 'SNOW', zenith: 0x8fb9dc, mid: 0xc4dcf0, horizon: 0xf4f8ff, sunTint: 0xfff4dc,
+    fog: 0xe6f1fb, fogNear: 38, fogFar: 120,
+    hemiSky: 0xf2f8ff, hemiGround: 0xa8c0cc, hemiInt: 1.0,
+    sun: 0xfff6e0, sunInt: 1.7, fill: 0xcfe9ff, fillInt: 0.6,
+    grass: 0xdde8e4, board: 0xf6fbff, wood: 0x8fa2ab, woodDark: 0x6c7f88,
+    cloud: 0xffffff, sunSprite: 0xfff6e6, sunSpriteOp: 0.7, exposure: 1.0,
+  },
+  candy: {
+    name: 'CANDY', zenith: 0x7c5cd6, mid: 0xd48ae8, horizon: 0xffd6e8, sunTint: 0xffe0f0,
+    fog: 0xf2c8e4, fogNear: 40, fogFar: 130,
+    hemiSky: 0xffd9f0, hemiGround: 0x8f6f9a, hemiInt: 0.95,
+    sun: 0xffe6f2, sunInt: 1.8, fill: 0x9fd8ff, fillInt: 0.5,
+    grass: 0xcfe6b8, board: 0xfff0f6, wood: 0xc98aa0, woodDark: 0xa76b80,
+    cloud: 0xfff2fa, sunSprite: 0xffe6f2, sunSpriteOp: 0.85, exposure: 1.03,
+  },
+};
 
 /* ═══════════════════════════════════════════════════════════════
    DOM
@@ -50,9 +119,21 @@ const countdownEl = $('countdown');
 const countdownNum = $('countdown-num');
 const screens = {
   start: $('screen-start'),
+  design: $('screen-design'),
   pause: $('screen-pause'),
   over: $('screen-over'),
 };
+const designBtn = $('design-btn');
+const designPauseBtn = $('design-pause-btn');
+const designDoneBtn = $('design-done-btn');
+const snakeOptionsEl = $('snake-options');
+const fruitOptionsEl = $('fruit-options');
+const countOptionsEl = $('count-options');
+const themeOptionsEl = $('theme-options');
+const snakeColorName = $('snake-color-name');
+const fruitName = $('fruit-name');
+const countName = $('count-name');
+const themeName = $('theme-name');
 const startBest = $('start-best');
 const overScore = $('over-score');
 const overLength = $('over-length');
@@ -71,6 +152,21 @@ function loadBest() {
 }
 function saveBest(v) {
   try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) { /* ignore */ }
+}
+
+const OPTIONS_KEY = 'classic-snake-3d-design';
+function loadOptions() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const opts = { ...DEFAULT_OPTIONS, ...saved };
+  if (!SNAKE_PALETTES[opts.snake]) opts.snake = DEFAULT_OPTIONS.snake;
+  if (opts.fruit !== 'mixed' && !FRUIT_INFO[opts.fruit]) opts.fruit = DEFAULT_OPTIONS.fruit;
+  if (!THEMES[opts.theme]) opts.theme = DEFAULT_OPTIONS.theme;
+  opts.fruitCount = [1, 3, 5].includes(Number(opts.fruitCount)) ? Number(opts.fruitCount) : DEFAULT_OPTIONS.fruitCount;
+  return opts;
+}
+function saveOptions() {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(state.options)); } catch (e) { /* ignore */ }
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -217,14 +313,14 @@ const state = {
   dir: { x: 0, z: -1 },
   turnQueue: [],
   pendingGrowth: 0,
-  food: null,
-  foodPop: 0,
+  options: loadOptions(),
+  foods: [],
   score: 0,
   best: loadBest(),
   bestBefore: 0,
   combo: 1,
   comboTimer: 0,
-  foods: 0,
+  eaten: 0,
   maxLen: START_LEN,
   stepTimer: 0,
   stepDuration: BASE_STEP,
@@ -248,6 +344,7 @@ const state = {
   menuAngle: 0.6,
   audioMuted: false,
   countdownHideTimer: null,
+  designReturn: 'start',
 };
 
 /* ═══════════════════════════════════════════════════════════════
@@ -403,6 +500,7 @@ function makeGrassTexture() {
    SKY / SUN / CLOUDS
    ═══════════════════════════════════════════════════════════════ */
 const sunDir = new THREE.Vector3(-0.52, 0.36, 0.55).normalize();
+let skyMat = null;
 {
   const geo = new THREE.SphereGeometry(180, 32, 20);
   const mat = new THREE.ShaderMaterial({
@@ -411,6 +509,10 @@ const sunDir = new THREE.Vector3(-0.52, 0.36, 0.55).normalize();
     fog: false,
     uniforms: {
       uSunDir: { value: sunDir },
+      uZenith: { value: new THREE.Color(0x2b78d1) },
+      uMid: { value: new THREE.Color(0x7dbff5) },
+      uHorizon: { value: new THREE.Color(0xfaebc7) },
+      uSunTint: { value: new THREE.Color(0xffc975) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -421,18 +523,19 @@ const sunDir = new THREE.Vector3(-0.52, 0.36, 0.55).normalize();
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
+      uniform vec3 uZenith;
+      uniform vec3 uMid;
+      uniform vec3 uHorizon;
+      uniform vec3 uSunTint;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 zenith = vec3(0.17, 0.47, 0.82);
-        vec3 mid = vec3(0.49, 0.75, 0.96);
-        vec3 horizon = vec3(0.98, 0.92, 0.78);
-        vec3 col = mix(horizon, mid, smoothstep(0.46, 0.6, h));
-        col = mix(col, zenith, smoothstep(0.6, 0.96, h));
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.46, 0.6, h));
+        col = mix(col, uZenith, smoothstep(0.6, 0.96, h));
 
         float sunAmt = pow(max(dot(d, normalize(uSunDir)), 0.0), 120.0);
-        col += vec3(1.0, 0.79, 0.46) * sunAmt * 0.8;
+        col += uSunTint * sunAmt * 0.8;
         float haze = pow(max(0.0, 1.0 - abs(d.y)), 8.0);
         col += vec3(0.20, 0.17, 0.08) * haze * 0.12;
 
@@ -445,10 +548,12 @@ const sunDir = new THREE.Vector3(-0.52, 0.36, 0.55).normalize();
   const sky = new THREE.Mesh(geo, mat);
   sky.renderOrder = -100;
   scene.add(sky);
+  skyMat = mat;
 }
 
+let sunSprite = null;
 {
-  const sunSprite = new THREE.Sprite(
+  sunSprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowTexture,
       color: 0xfff2c4,
@@ -466,13 +571,14 @@ const sunDir = new THREE.Vector3(-0.52, 0.36, 0.55).normalize();
 }
 
 const clouds = [];
+let cloudMat = null;
 {
   let seed = 2481;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const cloudMat = new THREE.MeshStandardMaterial({
+  cloudMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 1,
     metalness: 0,
@@ -506,8 +612,9 @@ const clouds = [];
 /* ═══════════════════════════════════════════════════════════════
    GROUND / BOARD / RIM
    ═══════════════════════════════════════════════════════════════ */
+let grassMat = null;
 {
-  const grassMat = new THREE.MeshStandardMaterial({
+  grassMat = new THREE.MeshStandardMaterial({
     map: makeGrassTexture(),
     color: 0xffffff,
     roughness: 1,
@@ -520,8 +627,9 @@ const clouds = [];
   scene.add(grass);
 }
 
+let boardMat = null;
 {
-  const boardMat = new THREE.MeshStandardMaterial({
+  boardMat = new THREE.MeshStandardMaterial({
     map: makeBoardTexture(),
     color: 0xf2e8d4,
     roughness: 0.96,
@@ -536,6 +644,36 @@ const clouds = [];
 
 const woodMat = new THREE.MeshStandardMaterial({ color: 0x9b6a45, roughness: 0.8, metalness: 0 });
 const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x7c5134, roughness: 0.85, metalness: 0 });
+
+function applyTheme(key) {
+  const t = THEMES[key] || THEMES.garden;
+  if (skyMat) {
+    skyMat.uniforms.uZenith.value.setHex(t.zenith);
+    skyMat.uniforms.uMid.value.setHex(t.mid);
+    skyMat.uniforms.uHorizon.value.setHex(t.horizon);
+    skyMat.uniforms.uSunTint.value.setHex(t.sunTint);
+  }
+  scene.fog.color.setHex(t.fog);
+  scene.fog.near = t.fogNear;
+  scene.fog.far = t.fogFar;
+  hemi.color.setHex(t.hemiSky);
+  hemi.groundColor.setHex(t.hemiGround);
+  hemi.intensity = t.hemiInt;
+  sun.color.setHex(t.sun);
+  sun.intensity = t.sunInt;
+  fill.color.setHex(t.fill);
+  fill.intensity = t.fillInt;
+  if (grassMat) grassMat.color.setHex(t.grass);
+  if (boardMat) boardMat.color.setHex(t.board);
+  woodMat.color.setHex(t.wood);
+  woodDarkMat.color.setHex(t.woodDark);
+  if (cloudMat) cloudMat.color.setHex(t.cloud);
+  if (sunSprite) {
+    sunSprite.material.color.setHex(t.sunSprite);
+    sunSprite.material.opacity = t.sunSpriteOp;
+  }
+  renderer.toneMappingExposure = t.exposure;
+}
 {
   const railNS = new RoundedBoxGeometry(GRID + 0.9, 0.42, 0.5, 3, 0.07);
   const railEW = new RoundedBoxGeometry(0.5, 0.42, GRID + 0.9, 3, 0.07);
@@ -698,23 +836,27 @@ bodyMesh.castShadow = true;
 bodyMesh.receiveShadow = true;
 scene.add(bodyMesh);
 
-{
-  const cA = new THREE.Color(0x63c24a);
-  const cB = new THREE.Color(0x50a63a);
-  const cC = new THREE.Color(0x438c31);
+const bodyPalette = { a: new THREE.Color(), b: new THREE.Color(), c: new THREE.Color() };
+function applySnakePalette(name) {
+  const p = SNAKE_PALETTES[name] || SNAKE_PALETTES.classic;
+  bodyPalette.a.setHex(p.colors[0]);
+  bodyPalette.b.setHex(p.colors[1]);
+  bodyPalette.c.setHex(p.colors[2]);
   for (let i = 0; i < MAX_LEN; i++) {
     const u = Math.min(1, i / 55);
-    const col = i % 2 === 0 ? cA.clone() : cB.clone();
-    col.lerp(cC, u * 0.55);
+    const col = (i % 2 === 0 ? bodyPalette.a : bodyPalette.b).clone();
+    col.lerp(bodyPalette.c, u * 0.55);
     bodyMesh.setColorAt(i, col);
   }
   if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+  headMesh.material.color.setHex(p.head);
 }
 
 const headGroup = new THREE.Group();
+const headMat = new THREE.MeshStandardMaterial({ color: 0x74cf55, roughness: 0.5, metalness: 0.03 });
 const headMesh = new THREE.Mesh(
   new RoundedBoxGeometry(0.9, 0.58, 0.9, 3, 0.13),
-  new THREE.MeshStandardMaterial({ color: 0x74cf55, roughness: 0.5, metalness: 0.03 })
+  headMat
 );
 headMesh.castShadow = true;
 headMesh.receiveShadow = true;
@@ -746,46 +888,183 @@ headGroup.add(tongue);
 scene.add(headGroup);
 
 /* ═══════════════════════════════════════════════════════════════
-   APPLE
+   FRUIT — shared templates per skin
    ═══════════════════════════════════════════════════════════════ */
-const appleGroup = new THREE.Group();
-{
-  const apple = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 14, 12),
-    new THREE.MeshStandardMaterial({ color: 0xd63f37, roughness: 0.36, metalness: 0.06 })
-  );
-  apple.scale.set(1, 0.92, 1);
-  apple.castShadow = true;
-  apple.receiveShadow = true;
-  appleGroup.add(apple);
+const MAT = {
+  appleRed: new THREE.MeshStandardMaterial({ color: 0xd63f37, roughness: 0.36, metalness: 0.06 }),
+  orange: new THREE.MeshStandardMaterial({ color: 0xf08a2a, roughness: 0.48, metalness: 0.04 }),
+  banana: new THREE.MeshStandardMaterial({ color: 0xf2cf3a, roughness: 0.55, metalness: 0.02 }),
+  berry: new THREE.MeshStandardMaterial({ color: 0x8f3fc4, roughness: 0.4, metalness: 0.05 }),
+  berryLight: new THREE.MeshStandardMaterial({ color: 0xb166e0, roughness: 0.4, metalness: 0.05 }),
+  melon: new THREE.MeshStandardMaterial({ color: 0x6dbb4a, roughness: 0.55, metalness: 0.02 }),
+  melonStripe: new THREE.MeshStandardMaterial({ color: 0x3f8030, roughness: 0.6, metalness: 0.02 }),
+  cherry: new THREE.MeshStandardMaterial({ color: 0xd8324a, roughness: 0.34, metalness: 0.06 }),
+  stem: new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 }),
+  stemGreen: new THREE.MeshStandardMaterial({ color: 0x4f8f36, roughness: 0.8 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x4fa33c, roughness: 0.75, flatShading: true }),
+  shine: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 }),
+};
 
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.022, 0.034, 0.18, 5),
-    new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 })
-  );
-  stem.position.set(0, 0.32, 0);
-  stem.rotation.z = 0.18;
-  stem.castShadow = true;
-  appleGroup.add(stem);
-
-  const leaf = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 7, 5),
-    new THREE.MeshStandardMaterial({ color: 0x4fa33c, roughness: 0.75, flatShading: true })
-  );
-  leaf.scale.set(1.5, 0.28, 0.7);
-  leaf.position.set(0.14, 0.39, 0);
-  leaf.rotation.z = -0.4;
-  leaf.castShadow = true;
-  appleGroup.add(leaf);
-
-  const shine = new THREE.Mesh(
-    new THREE.SphereGeometry(0.045, 8, 6),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 })
-  );
-  shine.position.set(-0.11, 0.12, -0.22);
-  appleGroup.add(shine);
+function fruitMesh(geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
 }
-scene.add(appleGroup);
+
+function addStemLeaf(g, leafScale = 1) {
+  const stem = fruitMesh(new THREE.CylinderGeometry(0.02, 0.032, 0.17, 5), MAT.stem, 0, 0.32, 0);
+  stem.rotation.z = 0.16;
+  g.add(stem);
+  const leaf = fruitMesh(new THREE.SphereGeometry(0.11 * leafScale, 7, 5), MAT.leaf, 0.14, 0.39, 0);
+  leaf.scale.set(1.5, 0.28, 0.7);
+  leaf.rotation.z = -0.4;
+  g.add(leaf);
+}
+
+function addShine(g, x = -0.11, y = 0.12, z = -0.22) {
+  const shine = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), MAT.shine);
+  shine.position.set(x, y, z);
+  g.add(shine);
+}
+
+function buildApple() {
+  const g = new THREE.Group();
+  const body = fruitMesh(new THREE.SphereGeometry(0.32, 14, 12), MAT.appleRed);
+  body.scale.set(1, 0.92, 1);
+  g.add(body);
+  addStemLeaf(g);
+  addShine(g);
+  return g;
+}
+
+function buildOrange() {
+  const g = new THREE.Group();
+  const body = fruitMesh(new THREE.SphereGeometry(0.3, 14, 12), MAT.orange);
+  body.scale.set(1, 0.96, 1);
+  g.add(body);
+  const dimple = fruitMesh(new THREE.SphereGeometry(0.035, 6, 5), MAT.stemGreen, 0, 0.29, 0);
+  g.add(dimple);
+  const leaf = fruitMesh(new THREE.SphereGeometry(0.1, 7, 5), MAT.leaf, 0.13, 0.33, 0);
+  leaf.scale.set(1.4, 0.26, 0.65);
+  leaf.rotation.z = -0.35;
+  g.add(leaf);
+  addShine(g, -0.1, 0.1, -0.21);
+  return g;
+}
+
+function buildBanana() {
+  const g = new THREE.Group();
+  const sub = new THREE.Group();
+  const R = 0.22;
+  const arc = Math.PI * 0.95;
+  sub.add(fruitMesh(new THREE.TorusGeometry(R, 0.07, 8, 16, arc), MAT.banana));
+  const capGeo = new THREE.SphereGeometry(0.032, 6, 5);
+  sub.add(fruitMesh(capGeo, MAT.stem, R, 0, 0));
+  sub.add(fruitMesh(capGeo, MAT.stem, R * Math.cos(arc), R * Math.sin(arc), 0));
+  const greenTip = fruitMesh(new THREE.CylinderGeometry(0.028, 0.04, 0.1, 6), MAT.stemGreen, R, -0.03, 0);
+  greenTip.rotation.z = Math.PI / 2;
+  sub.add(greenTip);
+  sub.rotation.z = Math.PI * 0.55;
+  g.add(sub);
+  addShine(sub, R * 0.5, -R * 0.55, -0.05);
+  return g;
+}
+
+function buildBerry() {
+  const g = new THREE.Group();
+  const balls = [
+    [0, 0.04, 0, 0.17, MAT.berry],
+    [-0.14, -0.04, 0.02, 0.13, MAT.berryLight],
+    [0.15, -0.02, -0.03, 0.14, MAT.berry],
+    [-0.05, -0.13, -0.06, 0.12, MAT.berryLight],
+    [0.06, 0.12, 0.02, 0.11, MAT.berry],
+  ];
+  for (const [x, y, z, r, mat] of balls) {
+    g.add(fruitMesh(new THREE.SphereGeometry(r, 10, 8), mat, x, y, z));
+  }
+  const leaf = fruitMesh(new THREE.SphereGeometry(0.1, 7, 5), MAT.leaf, 0, 0.25, 0);
+  leaf.scale.set(1.3, 0.28, 1.3);
+  g.add(leaf);
+  addShine(g, -0.08, 0.12, -0.12);
+  return g;
+}
+
+function buildMelon() {
+  const g = new THREE.Group();
+  const body = fruitMesh(new THREE.SphereGeometry(0.3, 14, 12), MAT.melon);
+  body.scale.set(1, 0.9, 1);
+  g.add(body);
+  const stripeGeo = new THREE.SphereGeometry(0.305, 12, 10);
+  for (let k = 0; k < 4; k++) {
+    const stripe = new THREE.Mesh(stripeGeo, MAT.melonStripe);
+    stripe.scale.set(0.1, 0.9, 1.005);
+    stripe.rotation.y = k * (Math.PI / 4);
+    stripe.castShadow = false;
+    g.add(stripe);
+  }
+  const stem = fruitMesh(new THREE.CylinderGeometry(0.02, 0.03, 0.1, 5), MAT.stemGreen, 0, 0.28, 0);
+  g.add(stem);
+  addShine(g, -0.1, 0.1, -0.2);
+  return g;
+}
+
+function buildCherry() {
+  const g = new THREE.Group();
+  g.add(fruitMesh(new THREE.SphereGeometry(0.17, 12, 10), MAT.cherry, -0.13, -0.02, 0));
+  g.add(fruitMesh(new THREE.SphereGeometry(0.15, 12, 10), MAT.cherry, 0.14, 0.01, 0.02));
+  const stemGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.26, 5);
+  const s1 = fruitMesh(stemGeo, MAT.stemGreen, -0.11, 0.2, 0);
+  s1.rotation.z = 0.5;
+  g.add(s1);
+  const s2 = fruitMesh(stemGeo, MAT.stemGreen, 0.12, 0.21, 0);
+  s2.rotation.z = -0.45;
+  g.add(s2);
+  const leaf = fruitMesh(new THREE.SphereGeometry(0.09, 7, 5), MAT.leaf, 0.02, 0.34, 0);
+  leaf.scale.set(1.4, 0.28, 0.7);
+  leaf.rotation.z = -0.2;
+  g.add(leaf);
+  addShine(g, -0.17, 0.05, -0.12);
+  addShine(g, 0.1, 0.08, -0.11);
+  return g;
+}
+
+const FRUIT_BUILDERS = {
+  apple: buildApple,
+  orange: buildOrange,
+  banana: buildBanana,
+  berry: buildBerry,
+  melon: buildMelon,
+  cherry: buildCherry,
+};
+const fruitTemplates = {};
+function getFruitTemplate(kind) {
+  if (!fruitTemplates[kind]) {
+    fruitTemplates[kind] = (FRUIT_BUILDERS[kind] || buildApple)();
+  }
+  return fruitTemplates[kind];
+}
+
+const MAX_FRUITS = 5;
+const fruitLayer = new THREE.Group();
+scene.add(fruitLayer);
+const fruitSlots = [];
+for (let i = 0; i < MAX_FRUITS; i++) {
+  const slot = new THREE.Group();
+  slot.visible = false;
+  slot.userData.kind = null;
+  fruitLayer.add(slot);
+  fruitSlots.push(slot);
+}
+
+function setFruitSlotKind(slot, kind) {
+  if (slot.userData.kind === kind) return;
+  slot.userData.kind = kind;
+  for (const child of [...slot.children]) slot.remove(child);
+  const tpl = getFruitTemplate(kind);
+  for (const child of tpl.children) slot.add(child.clone());
+}
 
 /* ═══════════════════════════════════════════════════════════════
    CONFETTI PARTICLES
@@ -883,34 +1162,67 @@ const cellToWorld = (cell) => ({
 /* ═══════════════════════════════════════════════════════════════
    GAME SETUP / RESET
    ═══════════════════════════════════════════════════════════════ */
-function spawnFood(first = false) {
-  const occupied = new Set(state.snake.map((c) => c.x * GRID + c.z));
+function pickFruitKind() {
+  const f = state.options.fruit;
+  if (f === 'mixed') return FRUIT_KINDS[(Math.random() * FRUIT_KINDS.length) | 0];
+  return FRUIT_INFO[f] ? f : 'apple';
+}
+
+function occupyFruits(set) {
+  for (const f of state.foods) set.add(f.x * GRID + f.z);
+}
+
+function pickFruitCell(first, occupied) {
   const head = state.snake[0] || { x: HALF, z: HALF };
+  if (first) {
+    const fx = HALF;
+    const fz = HALF - 3;
+    if (!occupied.has(fx * GRID + fz)) return { x: fx, z: fz };
+  }
   let fx = HALF;
   let fz = HALF - 3;
-
-  if (!first) {
-    let ok = false;
-    for (let tries = 0; tries < 400; tries++) {
+  let ok = false;
+  for (let tries = 0; tries < 500; tries++) {
+    fx = (Math.random() * GRID) | 0;
+    fz = (Math.random() * GRID) | 0;
+    const dist = Math.abs(fx - head.x) + Math.abs(fz - head.z);
+    if (!occupied.has(fx * GRID + fz) && dist >= 5) { ok = true; break; }
+  }
+  if (!ok) {
+    for (let tries = 0; tries < 300; tries++) {
       fx = (Math.random() * GRID) | 0;
       fz = (Math.random() * GRID) | 0;
-      const dist = Math.abs(fx - head.x) + Math.abs(fz - head.z);
-      if (!occupied.has(fx * GRID + fz) && dist >= 5) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      for (let tries = 0; tries < 200; tries++) {
-        fx = (Math.random() * GRID) | 0;
-        fz = (Math.random() * GRID) | 0;
-        if (!occupied.has(fx * GRID + fz)) break;
-      }
+      if (!occupied.has(fx * GRID + fz)) break;
     }
   }
+  return { x: fx, z: fz };
+}
 
-  state.food = { x: fx, z: fz };
-  state.foodPop = 1;
+function spawnFruit(first = false) {
+  if (state.foods.length >= MAX_FRUITS) return null;
+  const occupied = new Set(state.snake.map((c) => c.x * GRID + c.z));
+  occupyFruits(occupied);
+  const cell = pickFruitCell(first, occupied);
+  const fruit = { x: cell.x, z: cell.z, kind: pickFruitKind(), pop: 1 };
+  state.foods.push(fruit);
+  return fruit;
+}
+
+function resetFruits() {
+  state.foods = [];
+  const count = clamp(state.options.fruitCount, 1, MAX_FRUITS);
+  for (let i = 0; i < count; i++) spawnFruit(i === 0);
+}
+
+function syncFruitCount() {
+  const count = clamp(state.options.fruitCount, 1, MAX_FRUITS);
+  while (state.foods.length < count) {
+    if (!spawnFruit(false)) break;
+  }
+  if (state.foods.length > count) state.foods.length = count;
+  if (state.options.fruit !== 'mixed') {
+    for (const f of state.foods) f.kind = state.options.fruit;
+  }
 }
 
 function resetGame() {
@@ -931,7 +1243,7 @@ function resetGame() {
   state.bestBefore = state.best;
   state.combo = 1;
   state.comboTimer = 0;
-  state.foods = 0;
+  state.eaten = 0;
   state.maxLen = START_LEN;
   state.stepTimer = 0;
   state.visualT = 0;
@@ -945,7 +1257,7 @@ function resetGame() {
   state.shake = 0;
   state.countdown = 0;
   state.lastCount = 0;
-  spawnFood(true);
+  resetFruits();
   popupsEl.innerHTML = '';
   comboBadge.classList.remove('show');
   updateHUD();
@@ -971,6 +1283,122 @@ function showScreen(name) {
     screens[key].classList.toggle('active', key === name);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   DESIGN LAB UI
+   ═══════════════════════════════════════════════════════════════ */
+const designRefs = { built: false, snake: {}, fruit: {}, count: {}, theme: {} };
+
+function makeDesignButton(className, value, label, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.dataset.value = String(value);
+  b.setAttribute('aria-label', label);
+  b.innerHTML = label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function ensureDesignUI() {
+  if (designRefs.built) return;
+  designRefs.built = true;
+
+  for (const [key, p] of Object.entries(SNAKE_PALETTES)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch';
+    b.dataset.value = key;
+    b.setAttribute('aria-label', 'Snake color ' + p.name);
+    b.title = p.name;
+    b.style.setProperty('--sw-a', hexCss(p.colors[0]));
+    b.style.setProperty('--sw-b', hexCss(p.colors[1]));
+    b.style.setProperty('--sw-c', hexCss(p.colors[2]));
+    b.innerHTML = `<span class="swatch-fill"></span><span class="swatch-name">${p.name}</span>`;
+    b.addEventListener('click', () => setOption('snake', key));
+    snakeOptionsEl.appendChild(b);
+    designRefs.snake[key] = b;
+  }
+
+  const fruitChoices = [['mixed', 'MIXED'], ...FRUIT_KINDS.map((k) => [k, FRUIT_INFO[k].name])];
+  for (const [key, name] of fruitChoices) {
+    const b = makeDesignButton('chip', key, name, () => setOption('fruit', key));
+    if (key !== 'mixed') b.style.setProperty('--chip', FRUIT_INFO[key].map);
+    else b.style.setProperty('--chip', 'linear-gradient(90deg,#d9453d,#f5d23c,#6dbb4a,#a24bd6)');
+    fruitOptionsEl.appendChild(b);
+    designRefs.fruit[key] = b;
+  }
+
+  for (const n of [1, 3, 5]) {
+    const b = makeDesignButton('seg', n, String(n), () => setOption('fruitCount', n));
+    countOptionsEl.appendChild(b);
+    designRefs.count[n] = b;
+  }
+
+  for (const [key, t] of Object.entries(THEMES)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'theme-swatch';
+    b.dataset.value = key;
+    b.setAttribute('aria-label', 'Background ' + t.name);
+    b.title = t.name;
+    b.style.setProperty('--th-sky', `linear-gradient(180deg, ${hexCss(t.zenith)}, ${hexCss(t.mid)} 55%, ${hexCss(t.horizon)})`);
+    b.style.setProperty('--th-ground', hexCss(t.grass === 0xffffff ? 0x79b956 : t.grass));
+    b.innerHTML = `<span class="theme-fill"></span><span class="theme-name">${t.name}</span>`;
+    b.addEventListener('click', () => setOption('theme', key));
+    themeOptionsEl.appendChild(b);
+    designRefs.theme[key] = b;
+  }
+}
+
+function updateDesignUI() {
+  const o = state.options;
+  for (const [key, b] of Object.entries(designRefs.snake)) b.classList.toggle('active', key === o.snake);
+  for (const [key, b] of Object.entries(designRefs.fruit)) b.classList.toggle('active', key === o.fruit);
+  for (const [key, b] of Object.entries(designRefs.count)) b.classList.toggle('active', Number(key) === o.fruitCount);
+  for (const [key, b] of Object.entries(designRefs.theme)) b.classList.toggle('active', key === o.theme);
+
+  snakeColorName.textContent = SNAKE_PALETTES[o.snake].name;
+  fruitName.textContent = o.fruit === 'mixed' ? 'MIXED' : FRUIT_INFO[o.fruit].name;
+  countName.textContent = String(o.fruitCount);
+  themeName.textContent = THEMES[o.theme].name;
+}
+
+function applyOptions() {
+  applySnakePalette(state.options.snake);
+  applyTheme(state.options.theme);
+  syncFruitCount();
+}
+
+function setOption(key, value) {
+  if (key === 'fruitCount') value = Number(value);
+  if (state.options[key] === value) return;
+  state.options[key] = value;
+  saveOptions();
+  applyOptions();
+  updateDesignUI();
+  audio.click();
+}
+
+function openDesign(from = 'start') {
+  state.designReturn = from;
+  ensureDesignUI();
+  updateDesignUI();
+  audio.init();
+  audio.click();
+  showScreen('design');
+}
+
+function closeDesign() {
+  audio.click();
+  if (state.designReturn === 'pause' && state.mode === 'paused') {
+    showScreen('pause');
+  } else {
+    showScreen('start');
+    startBest.textContent = padScore(state.best);
+  }
+}
+
 
 function updateHUD() {
   setText(scoreEl, padScore(state.score), 'score');
@@ -1132,7 +1560,7 @@ function finishDeath() {
   }
   overScore.textContent = state.score.toLocaleString('en-US');
   overLength.textContent = String(state.snake.length);
-  overFood.textContent = String(state.foods);
+  overFood.textContent = String(state.eaten);
   overBest.textContent = state.best.toLocaleString('en-US');
   overReason.textContent = state.deathReason;
   recordBadge.classList.toggle('show', record);
@@ -1186,7 +1614,9 @@ function tick() {
     }
   }
 
-  const ate = state.food && state.food.x === nx && state.food.z === nz;
+  const foodIndex = state.foods.findIndex((f) => f.x === nx && f.z === nz);
+  const ate = foodIndex >= 0;
+  const eatenFruit = ate ? state.foods[foodIndex] : null;
   const old = state.snake;
   const next = [{ x: nx, z: nz }, ...old];
   if (willGrow) state.pendingGrowth--;
@@ -1196,8 +1626,10 @@ function tick() {
   state.snake = next;
 
   if (ate) {
-    const foodPos = cellToWorld(state.food);
-    state.foods++;
+    const foodPos = cellToWorld(eatenFruit);
+    const spark = (FRUIT_INFO[eatenFruit.kind] || FRUIT_INFO.apple).spark;
+    state.foods.splice(foodIndex, 1);
+    state.eaten++;
     state.pendingGrowth += FOOD_GROWTH;
     state.maxLen = Math.max(state.maxLen, state.snake.length);
 
@@ -1212,17 +1644,17 @@ function tick() {
       saveBest(state.best);
     }
 
-    state.stepDuration = Math.max(MIN_STEP, BASE_STEP - state.foods * 0.0015);
+    state.stepDuration = Math.max(MIN_STEP, BASE_STEP - state.eaten * 0.0015);
     state.stepTimer = Math.min(state.stepTimer, state.stepDuration);
     state.shake = Math.max(state.shake, 0.06);
 
     const px = foodPos.x + state.dir.x * 1.05;
     const pz = foodPos.z + state.dir.z * 1.05;
-    spawnParticles(px, 0.58, pz, 64, [0xd9453d, 0x7ecf5c, 0xf7f0dc, 0xffd66b], 2.5);
+    spawnParticles(px, 0.58, pz, 64, spark, 2.5);
     flash('rgba(255,220,150,0.55)', 0.2);
     audio.eat(state.combo);
     scorePopup(points, state.combo);
-    spawnFood(false);
+    spawnFruit(false);
   }
 
   state.maxLen = Math.max(state.maxLen, state.snake.length);
@@ -1411,25 +1843,29 @@ function updateSnakeVisuals() {
   tongue.position.z = -0.5 - tongueOut * 0.12;
 }
 
-function updateAppleVisuals(dt) {
-  if (!state.food) {
-    appleGroup.visible = false;
-    return;
+function updateFruitVisuals(dt) {
+  for (let i = 0; i < fruitSlots.length; i++) {
+    const slot = fruitSlots[i];
+    const fruit = state.foods[i];
+    if (!fruit) {
+      slot.visible = false;
+      continue;
+    }
+    setFruitSlotKind(slot, fruit.kind || 'apple');
+    slot.visible = true;
+
+    fruit.pop = Math.max(0, (fruit.pop ?? 0) - dt * 3.2);
+    const p = 1 - fruit.pop;
+    const scale = Math.max(0.001, p >= 1 ? 1 : p * (2 - p));
+
+    const x = (fruit.x - HALF) * CELL;
+    const z = (fruit.z - HALF) * CELL;
+    const y = 0.33 + Math.sin(state.time * 2.1 + i * 1.7) * 0.035;
+
+    slot.position.set(x, y, z);
+    slot.scale.setScalar(scale);
+    slot.rotation.y += dt * (0.5 + i * 0.04);
   }
-  appleGroup.visible = true;
-  state.foodPop = Math.max(0, state.foodPop - dt * 3.2);
-
-  const p = 1 - state.foodPop;
-  const pop = Math.min(1, 1 + (p - 1) * Math.exp(-3) * 0); // simple rise
-  const scale = Math.max(0.001, pop === 1 ? 1 : p * (2 - p));
-
-  const x = (state.food.x - HALF) * CELL;
-  const z = (state.food.z - HALF) * CELL;
-  const y = 0.33 + Math.sin(state.time * 2.1) * 0.035;
-
-  appleGroup.position.set(x, y, z);
-  appleGroup.scale.setScalar(scale);
-  appleGroup.rotation.y += dt * 0.55;
 }
 
 function updateEnvironment(dt) {
@@ -1493,20 +1929,31 @@ function drawMinimap() {
   ctx.lineWidth = 5;
   ctx.strokeRect(pad - 2.5, pad - 2.5, size - pad * 2 + 5, size - pad * 2 + 5);
 
-  // apple
-  if (state.food) {
-    const fx = pad + (state.food.x + 0.5) * cs;
-    const fy = pad + (state.food.z + 0.5) * cs;
-    const pulse = 1 + Math.sin(state.time * 5.5) * 0.08;
-    ctx.fillStyle = '#d9453d';
+  // fruit
+  const fruitPulse = 1 + Math.sin(state.time * 5.5) * 0.08;
+  for (const fruit of state.foods) {
+    const fx = pad + (fruit.x + 0.5) * cs;
+    const fy = pad + (fruit.z + 0.5) * cs;
+    const info = FRUIT_INFO[fruit.kind] || FRUIT_INFO.apple;
+    ctx.fillStyle = info.map;
     ctx.beginPath();
-    ctx.arc(fx, fy, cs * 0.32 * pulse, 0, Math.PI * 2);
+    ctx.arc(fx, fy, cs * 0.32 * fruitPulse, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#4fa33c';
-    ctx.fillRect(fx - cs * 0.03, fy - cs * 0.48, cs * 0.2, cs * 0.16);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath();
+    ctx.arc(fx - cs * 0.1, fy - cs * 0.12, cs * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    if (fruit.kind === 'apple' || fruit.kind === 'cherry') {
+      ctx.fillStyle = '#4fa33c';
+      ctx.fillRect(fx - cs * 0.03, fy - cs * 0.48, cs * 0.2, cs * 0.16);
+    }
   }
 
   // snake
+  const palette = SNAKE_PALETTES[state.options.snake] || SNAKE_PALETTES.classic;
+  const bodyA = hexCss(palette.colors[0]);
+  const bodyB = hexCss(palette.colors[1]);
+  const headCss = hexCss(palette.colors[2]);
   const n = state.snake.length;
   for (let i = n - 1; i >= 0; i--) {
     const s = state.snake[i];
@@ -1517,7 +1964,7 @@ function drawMinimap() {
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(Math.atan2(state.dir.z, state.dir.x));
-      ctx.fillStyle = '#2f6b2b';
+      ctx.fillStyle = headCss;
       ctx.beginPath();
       ctx.moveTo(cs * 0.56, 0);
       ctx.lineTo(-cs * 0.36, cs * 0.4);
@@ -1527,8 +1974,7 @@ function drawMinimap() {
       ctx.fill();
       ctx.restore();
     } else {
-      const shade = i % 2 === 0 ? '#63c24a' : '#54ad3e';
-      ctx.fillStyle = shade;
+      ctx.fillStyle = i % 2 === 0 ? bodyA : bodyB;
       roundRect(ctx, px - cs * 0.31, py - cs * 0.31, cs * 0.62, cs * 0.62, cs * 0.14);
       ctx.fill();
     }
@@ -1606,7 +2052,7 @@ function update(dt) {
   }
 
   updateSnakeVisuals();
-  updateAppleVisuals(dt);
+  updateFruitVisuals(dt);
   updateEnvironment(dt);
   updateParticles(dt);
   updateCamera(dt);
@@ -1621,6 +2067,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (e.repeat) return;
+
+  if (screens.design.classList.contains('active')) {
+    if (k === 'escape' || k === 'enter') closeDesign();
+    return;
+  }
 
   if (k === 'a' || k === 'arrowleft') { steer(-1); return; }
   if (k === 'd' || k === 'arrowright') { steer(1); return; }
@@ -1670,6 +2121,9 @@ $('resume-btn').addEventListener('click', () => togglePause());
 $('restart-pause-btn').addEventListener('click', () => startGame());
 $('restart-btn').addEventListener('click', () => startGame());
 $('menu-btn').addEventListener('click', () => toMenu());
+designBtn.addEventListener('click', () => openDesign('start'));
+designPauseBtn.addEventListener('click', () => openDesign('pause'));
+designDoneBtn.addEventListener('click', () => closeDesign());
 
 function bindHold(el, down, up) {
   el.addEventListener('pointerdown', (e) => {
@@ -1742,11 +2196,14 @@ function animate(now) {
 resetGame();
 state.mode = 'menu';
 state.menuAngle = 0.6;
+ensureDesignUI();
+updateDesignUI();
+applyOptions();
 startBest.textContent = padScore(state.best);
 bestEl.textContent = padScore(state.best);
 updateCamLabel();
 showScreen('start');
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__snake = { state, spawnFood };
+  window.__snake = { state, spawnFood: spawnFruit, spawnFruit, syncFruitCount };
 }
 requestAnimationFrame(animate);
