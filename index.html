@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#7fbe58" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23f7f0dc'/%3E%3Crect x='10' y='38' width='12' height='12' fill='%2354ad3e'/%3E%3Crect x='22' y='38' width='12' height='12' fill='%2363c34b'/%3E%3Crect x='34' y='38' width='12' height='12' fill='%2354ad3e'/%3E%3Crect x='34' y='26' width='12' height='12' fill='%2363c34b'/%3E%3Crect x='34' y='14' width='12' height='12' fill='%2354ad3e'/%3E%3Ccircle cx='18' cy='18' r='8' fill='%23d83a34'/%3E%3Crect x='17' y='8' width='3' height='6' fill='%236b4a2f'/%3E%3C/svg%3E" />
+<title>SNAKE 3D — First Person Classic</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="Snake 3D game view"></canvas>
+
+  <div id="fx-vignette" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+
+  <!-- ─────────────── HUD ─────────────── -->
+  <header id="hud-top">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="2" y="20" width="6" height="6" fill="#54ad3e"/>
+        <rect x="8" y="20" width="6" height="6" fill="#63c34b"/>
+        <rect x="14" y="20" width="6" height="6" fill="#54ad3e"/>
+        <rect x="20" y="20" width="6" height="6" fill="#63c34b"/>
+        <rect x="20" y="14" width="6" height="6" fill="#54ad3e"/>
+        <rect x="20" y="8" width="6" height="6" fill="#63c34b"/>
+        <circle cx="8" cy="9" r="4.5" fill="#d83a34"/>
+        <rect x="7" y="3" width="2" height="4" fill="#6b4a2f"/>
+        <rect x="9" y="4" width="3" height="2" fill="#4f9e3e"/>
+      </svg>
+      <div class="brand-copy">
+        <div class="brand-name">SNAKE 3D</div>
+        <div class="brand-sub">FIRST-PERSON CLASSIC</div>
+      </div>
+    </div>
+
+    <div class="telemetry">
+      <div class="stat">
+        <label>SCORE</label>
+        <strong id="score">000000</strong>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat">
+        <label>BEST</label>
+        <strong id="best">000000</strong>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat">
+        <label>LENGTH</label>
+        <strong id="length">0005</strong>
+      </div>
+    </div>
+  </header>
+
+  <aside id="minimap-wrap">
+    <div class="panel-label">BOARD <span>LIVE</span></div>
+    <div class="minimap-frame">
+      <canvas id="minimap" width="360" height="360"></canvas>
+    </div>
+    <div class="map-footer">
+      <span id="cam-mode">VIEW · FIRST PERSON</span>
+      <span class="dot"></span>
+      <span>25 × 25</span>
+    </div>
+  </aside>
+
+  <div id="combo-badge">
+    <div class="combo-top"><span>CHAIN</span><strong id="combo">x2</strong></div>
+    <div class="combo-track"><i id="combo-fill"></i></div>
+  </div>
+
+  <div id="reticle" aria-hidden="true"><i class="r-dot"></i></div>
+
+  <div id="hud-bottom">
+    <div class="bars">
+      <div class="bar">
+        <div class="bar-head"><span>SPEED</span><b id="speed-val">1.00x</b></div>
+        <div class="track"><i id="speed-fill" class="fill green"></i></div>
+      </div>
+      <div class="bar">
+        <div class="bar-head"><span>SPRINT</span><b id="boost-val">100%</b></div>
+        <div class="track"><i id="boost-fill" class="fill orange"></i></div>
+      </div>
+    </div>
+    <div id="hint-strip">
+      <span><kbd>A</kbd><kbd>D</kbd> TURN</span>
+      <span><kbd>SPACE</kbd> SPRINT</span>
+      <span><kbd>C</kbd> VIEW</span>
+      <span><kbd>P</kbd> PAUSE</span>
+      <span><kbd>M</kbd> SOUND</span>
+    </div>
+  </div>
+
+  <div id="touch-controls">
+    <button id="btn-left" class="touch-btn steer" type="button" aria-label="Turn left">‹</button>
+    <button id="btn-boost" class="touch-btn boost" type="button" aria-label="Sprint">SPRINT</button>
+    <button id="btn-right" class="touch-btn steer" type="button" aria-label="Turn right">›</button>
+  </div>
+
+  <div id="popups" aria-hidden="true"></div>
+  <div id="toast" role="status"></div>
+
+  <!-- ─────────────── OVERLAYS ─────────────── -->
+  <div id="overlay">
+    <section id="screen-start" class="screen active">
+      <div class="screen-inner game-card">
+        <div class="eyebrow"><span class="star">★</span> A CLASSIC REIMAGINED</div>
+
+        <div class="title-lock">
+          <h1 class="game-title">SNAKE</h1>
+          <div class="three-d">3D</div>
+        </div>
+
+        <div class="title-rule"><i></i><em>FIRST-PERSON · ONE MORE BITE</em><i></i></div>
+
+        <p class="lede">The snake you remember — seen through its own eyes. Eat apples, grow longer, and don't bite your tail.</p>
+
+        <div class="controls-grid">
+          <div class="control-card">
+            <div class="keys"><kbd>A</kbd><kbd>D</kbd></div>
+            <div class="control-text"><strong>TURN</strong><span>Steer left / right</span></div>
+          </div>
+          <div class="control-card">
+            <div class="keys"><kbd class="wide">SPACE</kbd></div>
+            <div class="control-text"><strong>SPRINT</strong><span>Hold to speed up</span></div>
+          </div>
+          <div class="control-card">
+            <div class="keys"><kbd>C</kbd><kbd>P</kbd></div>
+            <div class="control-text"><strong>VIEW</strong><span>Camera / pause</span></div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" id="start-btn" type="button">
+            <span class="btn-tag">ENTER</span>
+            <span class="btn-label">START GAME</span>
+            <span class="btn-arrow">▶</span>
+          </button>
+        </div>
+
+        <div class="start-meta">
+          BEST <b id="start-best">000000</b>
+          <span class="dot"></span>
+          FREE PLAY
+          <span class="dot"></span>
+          A / D TO TURN · SWIPE ON TOUCH
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="screen">
+      <div class="modal">
+        <div class="modal-eyebrow">TAKING A BREATHER</div>
+        <h2 class="modal-title">PAUSED</h2>
+        <p class="modal-copy">The apples aren't going anywhere.</p>
+        <div class="modal-actions">
+          <button class="btn primary" id="resume-btn" type="button">RESUME</button>
+          <button class="btn ghost" id="restart-pause-btn" type="button">RESTART</button>
+        </div>
+        <div class="modal-foot">PRESS <kbd>P</kbd> TO RESUME</div>
+      </div>
+    </section>
+
+    <section id="screen-over" class="screen">
+      <div class="modal over-modal">
+        <div class="modal-eyebrow">RUN COMPLETE</div>
+        <h2 class="modal-title danger">GAME OVER</h2>
+        <p class="reason" id="over-reason">You hit the garden fence!</p>
+
+        <div class="record-badge" id="record-badge">★ NEW BEST ★</div>
+
+        <div class="result-hero">
+          <label>FINAL SCORE</label>
+          <strong id="over-score">0</strong>
+        </div>
+
+        <div class="result-grid">
+          <div><label>LENGTH</label><b id="over-length">5</b></div>
+          <div><label>APPLES</label><b id="over-food">0</b></div>
+          <div><label>BEST</label><b id="over-best">0</b></div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn primary" id="restart-btn" type="button">PLAY AGAIN</button>
+          <button class="btn ghost" id="menu-btn" type="button">MAIN MENU</button>
+        </div>
+        <div class="modal-foot">PRESS <kbd>ENTER</kbd> TO PLAY AGAIN</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="countdown">
+    <div class="countdown-label">GET READY</div>
+    <div id="countdown-num">3</div>
+    <div class="countdown-bar"><i></i></div>
+  </div>
+
+  <noscript>
+    <div class="noscript">SNAKE 3D requires JavaScript and WebGL.</div>
+  </noscript>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/"
+  }
+}
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
