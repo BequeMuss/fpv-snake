@@ -10,5 +10,5 @@
 //   ?server=https://your-server.onrender.com
 // ─────────────────────────────────────────────────────────────
 window.SNAKE_CONFIG = {
-  serverUrl: "",
+  serverUrl: "https://fpv-snake.onrender.com/",
 };
