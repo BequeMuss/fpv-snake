@@ -12,3 +12,7 @@ Thumbs.db
 .env.*
 !.env.example
 *.log
+
+# Node / Render server
+node_modules/
+npm-debug.log*

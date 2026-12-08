@@ -14,6 +14,55 @@ python -m http.server 8123
 
 Then open <http://127.0.0.1:8123/>.
 
+## Multiplayer
+
+The game works solo with no server. To play with other snakes:
+
+1. Start the relay in a second terminal:
+
+   ```powershell
+   cd server
+   npm install
+   npm start
+   ```
+
+   It listens on <http://localhost:3000>. Local clients connect to it
+   automatically.
+
+2. Open the game in two tabs. The HUD's **LINK** stat changes from `SOLO` to
+   `ONLINE` / `2 LIVE`, and the other snake appears in its own colors in the
+   3D view and on the minimap.
+
+For GitHub Pages + Render, deploy the `server/` folder as a Render Web Service
+(Root Directory `server`, build `npm install`, start `npm start`), then put the
+Render URL in `config.js`:
+
+```js
+window.SNAKE_CONFIG = {
+  serverUrl: "https://your-service.onrender.com",
+};
+```
+
+If the client is loaded with no config, it stays in solo mode. A `?server=`
+query parameter overrides the config for quick tests, and `?debug` still
+exposes the debug object.
+
+Full deployment, CORS lock-down, and protocol details are in
+[`server/README.md`](server/README.md).
+
+### How it works
+
+- Each browser simulates its own snake locally, so steering has zero added
+  latency.
+- It publishes its snake 20 times per second. The relay validates/clamps the
+  payload and broadcasts everyone's latest state.
+- Remote snakes are smoothly interpolated between 20 Hz snapshots, colored
+  from each player's Design Lab choice, and mirrored on the minimap.
+- If the relay is asleep or unreachable, the game keeps running solo and the
+  client retries in the background.
+- Fruit, combo, and collisions are still local. Only movement, color, score,
+  and alive state are shared.
+
 ## Controls
 
 | Key | Action |
@@ -49,5 +98,8 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 
 - `index.html` — HUD, menus, overlays, import map
 - `styles.css` — pixel/retro UI styling and responsive layout
-- `main.js` — Three.js scene, gameplay, camera, audio, minimap
-- `vendor/` — locally vendored Three.js, addons and fonts (fully offline)
+- `main.js` — Three.js scene, gameplay, camera, audio, minimap, remote snakes
+- `multiplayer.js` — Socket.io connection, snapshot publish/apply, smoothing
+- `config.js` — Render server URL (empty = solo play)
+- `server/` — Express + Socket.io relay, Render deployment notes
+- `vendor/` — locally vendored Three.js, addons, fonts and Socket.io client

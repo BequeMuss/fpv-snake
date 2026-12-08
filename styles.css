@@ -174,6 +174,28 @@ body {
   line-height: 1.6;
 }
 .stat:first-child strong { color: var(--ink); }
+.stat-net strong { color: var(--ink-soft); white-space: nowrap; }
+.stat-net strong::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  box-shadow: 0 0 0 1px rgba(47, 67, 35, 0.18);
+}
+.stat-net[data-state="online"] strong { color: var(--green-dark); }
+.stat-net[data-state="online"] strong::before { animation: net-pulse 2.4s ease-in-out infinite; }
+.stat-net[data-state="connecting"] strong { color: var(--orange-dark); }
+.stat-net[data-state="connecting"] strong::before { animation: net-pulse 0.9s ease-in-out infinite; }
+.stat-net[data-state="offline"] strong,
+.stat-net[data-state="full"] strong { color: var(--red-dark); }
+@keyframes net-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.28; }
+}
 .stat-sep {
   width: 2px;
   background: repeating-linear-gradient(

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { net } from './multiplayer.js';
 
 /* ═══════════════════════════════════════════════════════════════
    CONFIG
@@ -117,6 +118,9 @@ const popupsEl = $('popups');
 const toastEl = $('toast');
 const countdownEl = $('countdown');
 const countdownNum = $('countdown-num');
+const netStat = $('net-stat');
+const netCount = $('net-count');
+const startNet = $('start-net');
 const screens = {
   start: $('screen-start'),
   design: $('screen-design'),
@@ -767,12 +771,20 @@ function applyTheme(key) {
     treeAngles.push({ x, z });
   }
 
-  // bushes just outside the rim
+  // bushes just outside the rim — placed along the four sides so none
+  // can ever overlap the board (random angles could otherwise land on it)
   for (let i = 0; i < 14; i++) {
-    const angle = rand() * Math.PI * 2;
+    const side = (rand() * 4) | 0;
     const radius = 14.4 + rand() * 2.2;
+    const along = (rand() - 0.5) * 6; // -3 .. 3 along the side
+    let x = 0;
+    let z = 0;
+    if (side === 0) { x = along; z = radius; }
+    else if (side === 1) { x = radius; z = along; }
+    else if (side === 2) { x = along; z = -radius; }
+    else { x = -radius; z = along; }
     const bush = new THREE.Mesh(canopyGeo, canopyMats[(rand() * canopyMats.length) | 0]);
-    bush.position.set(Math.cos(angle) * radius, 0.22, Math.sin(angle) * radius);
+    bush.position.set(x, 0.22, z);
     bush.scale.set(0.45 + rand() * 0.35, 0.35 + rand() * 0.25, 0.45 + rand() * 0.35);
     bush.rotation.y = rand() * Math.PI;
     bush.castShadow = true;
@@ -886,6 +898,40 @@ const tongue = new THREE.Mesh(
 tongue.position.set(0, -0.09, -0.53);
 headGroup.add(tongue);
 scene.add(headGroup);
+
+/* ── other players' snakes (instanced, packed per frame) ───── */
+const MAX_REMOTE_PLAYERS = 16;
+const MAX_REMOTE_SEGMENTS = 96;
+const remoteBodyMesh = new THREE.InstancedMesh(
+  segGeo,
+  new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.03 }),
+  MAX_REMOTE_PLAYERS * MAX_REMOTE_SEGMENTS
+);
+remoteBodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+remoteBodyMesh.frustumCulled = false;
+remoteBodyMesh.castShadow = true;
+remoteBodyMesh.receiveShadow = true;
+remoteBodyMesh.count = 0;
+scene.add(remoteBodyMesh);
+
+const remoteHeadMesh = new THREE.InstancedMesh(
+  new RoundedBoxGeometry(0.9, 0.58, 0.9, 3, 0.13),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.03 }),
+  MAX_REMOTE_PLAYERS
+);
+remoteHeadMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+remoteHeadMesh.frustumCulled = false;
+remoteHeadMesh.castShadow = true;
+remoteHeadMesh.receiveShadow = true;
+remoteHeadMesh.count = 0;
+scene.add(remoteHeadMesh);
+
+const remoteDummy = new THREE.Object3D();
+const remoteColor = new THREE.Color();
+const remoteColorDeep = new THREE.Color();
+const remoteYaw = new Map();
+let remoteSnapshot = [];
+let netTimer = 0;
 
 /* ═══════════════════════════════════════════════════════════════
    FRUIT — shared templates per skin
@@ -1400,7 +1446,40 @@ function closeDesign() {
 }
 
 
+function updateNetworkHUD() {
+  if (!netStat) return;
+  const status = net.status;
+  const count = net.count();
+  const key = status + ':' + count;
+  if (updateNetworkHUD._key === key) return;
+  updateNetworkHUD._key = key;
+
+  let hud = 'SOLO';
+  let start = 'SOLO RUN';
+  if (status === 'connecting') {
+    hud = '…';
+    start = 'WAKING SERVER…';
+  } else if (status === 'online') {
+    hud = count > 1 ? `${count} LIVE` : 'ONLINE';
+    start = count > 1 ? `${count} SNAKES LIVE` : 'ONLINE · INVITE A FRIEND';
+  } else if (status === 'offline') {
+    hud = 'RETRY';
+    start = 'SERVER OFFLINE — SOLO';
+  } else if (status === 'full') {
+    hud = 'FULL';
+    start = 'GARDEN FULL — SOLO';
+  }
+
+  netStat.dataset.state = status;
+  netStat.title = net.serverUrl
+    ? `Multiplayer: ${status} · ${net.serverUrl}`
+    : 'Multiplayer server not configured';
+  setText(netCount, hud);
+  setText(startNet, start);
+}
+
 function updateHUD() {
+  updateNetworkHUD();
   setText(scoreEl, padScore(state.score), 'score');
   setText(bestEl, padScore(state.best), 'best');
   setText(lengthEl, String(state.snake.length).padStart(4, '0'), 'length');
@@ -1490,6 +1569,7 @@ function startGame() {
 }
 
 function toMenu() {
+  net.leave();
   resetGame();
   state.mode = 'menu';
   state.menuAngle = 0.6;
@@ -1553,6 +1633,7 @@ function die(reason) {
 
 function finishDeath() {
   state.mode = 'gameover';
+  net.leave();
   const record = state.score > state.bestBefore && state.score > 0;
   if (state.score > state.best) {
     state.best = state.score;
@@ -1843,6 +1924,74 @@ function updateSnakeVisuals() {
   tongue.position.z = -0.5 - tongueOut * 0.12;
 }
 
+function updateRemoteVisuals(dt) {
+  remoteSnapshot = net.sample(performance.now());
+  const time = state.time;
+  let segCursor = 0;
+  let headCursor = 0;
+  const maxBody = MAX_REMOTE_PLAYERS * MAX_REMOTE_SEGMENTS;
+  const seen = new Set();
+
+  for (const remote of remoteSnapshot) {
+    if (headCursor >= MAX_REMOTE_PLAYERS) break;
+    if (!remote.snake.length) continue;
+    seen.add(remote.id);
+
+    const palette = SNAKE_PALETTES[remote.palette] || SNAKE_PALETTES.classic;
+    remoteColorDeep.setHex(palette.colors[2]);
+
+    const targetYaw = dirYaw(remote.dir);
+    let yaw = remoteYaw.get(remote.id);
+    if (yaw === undefined) yaw = targetYaw;
+    yaw = dampAngle(yaw, targetYaw, 18, dt);
+    remoteYaw.set(remote.id, yaw);
+
+    const count = Math.min(remote.snake.length, MAX_REMOTE_SEGMENTS);
+    for (let i = 0; i < count && segCursor < maxBody; i++) {
+      const cell = remote.snake[i];
+      const x = (cell.x - HALF) * CELL;
+      const z = (cell.z - HALF) * CELL;
+      const bobY = 0.265 + Math.sin(time * 7 - i * 0.5) * 0.012;
+      const pulse = 1 + 0.018 * Math.sin(time * 8 - i * 0.4);
+
+      remoteDummy.position.set(x, bobY, z);
+      remoteDummy.rotation.set(0, 0, 0);
+      remoteDummy.scale.setScalar(pulse);
+      remoteDummy.updateMatrix();
+      remoteBodyMesh.setMatrixAt(segCursor, remoteDummy.matrix);
+
+      remoteColor.setHex(i % 2 === 0 ? palette.colors[0] : palette.colors[1]);
+      remoteColor.lerp(remoteColorDeep, Math.min(1, i / 55) * 0.55);
+      remoteBodyMesh.setColorAt(segCursor, remoteColor);
+      segCursor++;
+    }
+
+    const head = remote.snake[0];
+    const hx = (head.x - HALF) * CELL;
+    const hz = (head.z - HALF) * CELL;
+    const headY = 0.3 + Math.sin(time * 7) * 0.012;
+    remoteDummy.position.set(hx, headY, hz);
+    remoteDummy.rotation.set(0, yaw, 0);
+    remoteDummy.scale.setScalar(1.08);
+    remoteDummy.updateMatrix();
+    remoteHeadMesh.setMatrixAt(headCursor, remoteDummy.matrix);
+    remoteColor.setHex(palette.head);
+    remoteHeadMesh.setColorAt(headCursor, remoteColor);
+    headCursor++;
+  }
+
+  remoteBodyMesh.count = segCursor;
+  remoteHeadMesh.count = headCursor;
+  remoteBodyMesh.instanceMatrix.needsUpdate = true;
+  remoteHeadMesh.instanceMatrix.needsUpdate = true;
+  if (remoteBodyMesh.instanceColor) remoteBodyMesh.instanceColor.needsUpdate = true;
+  if (remoteHeadMesh.instanceColor) remoteHeadMesh.instanceColor.needsUpdate = true;
+
+  for (const id of remoteYaw.keys()) {
+    if (!seen.has(id)) remoteYaw.delete(id);
+  }
+}
+
 function updateFruitVisuals(dt) {
   for (let i = 0; i < fruitSlots.length; i++) {
     const slot = fruitSlots[i];
@@ -1949,6 +2098,40 @@ function drawMinimap() {
     }
   }
 
+  // other players (drawn under your own snake)
+  for (const remote of remoteSnapshot) {
+    const rp = SNAKE_PALETTES[remote.palette] || SNAKE_PALETTES.classic;
+    const ra = hexCss(rp.colors[0]);
+    const rb = hexCss(rp.colors[1]);
+    const rh = hexCss(rp.head);
+    const rn = remote.snake.length;
+    ctx.globalAlpha = 0.7;
+    for (let i = rn - 1; i >= 0; i--) {
+      const s = remote.snake[i];
+      const px = pad + (s.x + 0.5) * cs;
+      const py = pad + (s.z + 0.5) * cs;
+      if (i === 0) {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(Math.atan2(remote.dir.z, remote.dir.x));
+        ctx.fillStyle = rh;
+        ctx.beginPath();
+        ctx.moveTo(cs * 0.5, 0);
+        ctx.lineTo(-cs * 0.32, cs * 0.36);
+        ctx.lineTo(-cs * 0.14, 0);
+        ctx.lineTo(-cs * 0.32, -cs * 0.36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? ra : rb;
+        roundRect(ctx, px - cs * 0.27, py - cs * 0.27, cs * 0.54, cs * 0.54, cs * 0.12);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // snake
   const palette = SNAKE_PALETTES[state.options.snake] || SNAKE_PALETTES.classic;
   const bodyA = hexCss(palette.colors[0]);
@@ -1979,6 +2162,20 @@ function drawMinimap() {
       ctx.fill();
     }
   }
+}
+
+function networkSnapshot(alive) {
+  return {
+    snake: state.snake.slice(0, MAX_REMOTE_SEGMENTS),
+    dir: { x: state.dir.x, z: state.dir.z },
+    score: state.score,
+    boosting: state.boosting,
+    palette: state.options.snake,
+    // The remote renderer uses this as its interpolation time. Boosting makes
+    // the real local step shorter, so send the effective duration.
+    stepDuration: state.stepDuration / (state.boosting ? BOOST_MULT : 1),
+    alive,
+  };
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -2051,7 +2248,18 @@ function update(dt) {
     state.visualT = 0;
   }
 
+  netTimer += dt;
+  if (netTimer >= 0.05) {
+    netTimer = 0;
+    if (state.mode === 'playing' || state.mode === 'paused' || state.mode === 'countdown') {
+      net.publish(networkSnapshot(true));
+    } else if (state.mode === 'dying') {
+      net.publish(networkSnapshot(false));
+    }
+  }
+
   updateSnakeVisuals();
+  updateRemoteVisuals(dt);
   updateFruitVisuals(dt);
   updateEnvironment(dt);
   updateParticles(dt);
@@ -2203,7 +2411,31 @@ startBest.textContent = padScore(state.best);
 bestEl.textContent = padScore(state.best);
 updateCamLabel();
 showScreen('start');
+
+net.onStatus((info) => {
+  updateNetworkHUD();
+  if (info.status === 'online') {
+    toast(info.count > 1 ? `MULTIPLAYER · ${info.count} SNAKES` : 'MULTIPLAYER ONLINE');
+  } else if (info.status === 'offline') {
+    toast('SERVER OFFLINE — SOLO RUN');
+  } else if (info.status === 'full') {
+    toast('GARDEN FULL — SOLO RUN');
+  }
+});
+net.init();
+updateNetworkHUD();
+
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__snake = { state, spawnFood: spawnFruit, spawnFruit, syncFruitCount };
+  window.__snake = {
+    state,
+    spawnFood: spawnFruit,
+    spawnFruit,
+    syncFruitCount,
+    net,
+    get remoteSnapshot() { return remoteSnapshot; },
+    get remoteRenderCount() {
+      return { body: remoteBodyMesh.count, heads: remoteHeadMesh.count };
+    },
+  };
 }
 requestAnimationFrame(animate);
