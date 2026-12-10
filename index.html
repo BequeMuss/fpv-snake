@@ -53,7 +53,7 @@
       <div class="stat-sep"></div>
       <div class="stat">
         <label>LENGTH</label>
-        <strong id="length">0005</strong>
+        <strong id="length">0003</strong>
       </div>
     </div>
   </header>
@@ -66,7 +66,7 @@
     <div class="map-footer">
       <span id="cam-mode">VIEW · FIRST PERSON</span>
       <span class="dot"></span>
-      <span>25 × 25</span>
+      <span id="map-size">25 × 25</span>
     </div>
   </aside>
 
@@ -179,6 +179,11 @@
         </div>
 
         <div class="design-section">
+          <div class="design-label"><span>MAP SIZE</span><b id="map-name">25 × 25</b></div>
+          <div id="map-options" class="segmented"></div>
+        </div>
+
+        <div class="design-section">
           <div class="design-label"><span>BACKGROUND</span><b id="theme-name">GARDEN</b></div>
           <div id="theme-options" class="theme-row"></div>
         </div>
@@ -186,7 +191,7 @@
         <div class="modal-actions">
           <button class="btn primary" id="design-done-btn" type="button">DONE</button>
         </div>
-        <div class="modal-foot">CHANGES APPLY INSTANTLY · SAVED LOCALLY</div>
+        <div class="modal-foot">MAP + FRUIT COUNT SYNC TO THE WHOLE LOBBY</div>
       </div>
     </section>
 
@@ -218,7 +223,7 @@
         </div>
 
         <div class="result-grid">
-          <div><label>LENGTH</label><b id="over-length">5</b></div>
+          <div><label>LENGTH</label><b id="over-length">3</b></div>
           <div><label>FRUIT</label><b id="over-food">0</b></div>
           <div><label>BEST</label><b id="over-best">0</b></div>
         </div>

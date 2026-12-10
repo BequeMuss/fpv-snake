@@ -58,10 +58,14 @@ Full deployment, CORS lock-down, and protocol details are in
   payload and broadcasts everyone's latest state.
 - Remote snakes are smoothly interpolated between 20 Hz snapshots, colored
   from each player's Design Lab choice, and mirrored on the minimap.
-- If the relay is asleep or unreachable, the game keeps running solo and the
-  client retries in the background.
-- Fruit, combo, and collisions are still local. Only movement, color, score,
-  and alive state are shared.
+- Fruit is **shared**: the relay owns fruit positions, kinds, and count, so
+  every snake in the lobby races for the same fruit. Eating a fruit removes it
+  for everyone and the relay drops a fresh one.
+- The **map size** and **fruit count** are lobby-wide settings. Change them
+  from the Design Lab and every connected client follows; the map can only be
+  resized while nobody is mid-run.
+- If the relay is asleep or unreachable, the game keeps running solo with a
+  private board and fruit, and the client retries in the background.
 
 ## Controls
 
@@ -83,13 +87,15 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 
 - **Snake color** — Classic, Emerald, Royal, Grape, Lava, Candy, or Gold.
 - **Fruit skin** — Mixed, or a single skin: Apple, Orange, Banana, Berry, Melon, Cherry.
-- **Fruit on board** — 1, 3, or 5 simultaneous fruits to chase.
+- **Fruit on board** — 1, 3, or 5 simultaneous fruits to chase (lobby-wide online).
+- **Map size** — 25 × 25, 35 × 35, or 45 × 45 (lobby-wide online).
 - **Background** — Garden, Sunset, Night, Snow, or Candy themes with matching sky, lighting, and board.
 
 ## Rules
 
 - Eat fruit to grow. Fruit chain into a combo when eaten quickly (up to x9).
-- Each fruit on the board scores independently, so more fruit means more chances to chain.
+- Every snake starts at 3 blocks and shares the same fruit with everyone else in the lobby.
+- Each fruit scores independently, so more fruit means more chances to chain.
 - Sprint drains the sprint meter; it recharges when released.
 - Hitting the garden fence or your own body ends the run.
 - Best score and design choices are saved in `localStorage`.

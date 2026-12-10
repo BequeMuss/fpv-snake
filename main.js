@@ -5,12 +5,13 @@ import { net } from './multiplayer.js';
 /* ═══════════════════════════════════════════════════════════════
    CONFIG
    ═══════════════════════════════════════════════════════════════ */
-const GRID = 25;
+const MAP_SIZES = [25, 35, 45];
+let GRID = MAP_SIZES[0];
+let HALF = (GRID - 1) / 2;
+let BOUND = GRID / 2;
 const CELL = 1;
-const HALF = (GRID - 1) / 2;
-const BOUND = GRID / 2;
 const MAX_LEN = 300;
-const START_LEN = 5;
+const START_LEN = 3;
 const BASE_STEP = 0.172;
 const MIN_STEP = 0.09;
 const BOOST_MULT = 1.7;
@@ -31,7 +32,7 @@ const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
 /* ═══════════════════════════════════════════════════════════════
    DESIGN OPTIONS
    ═══════════════════════════════════════════════════════════════ */
-const DEFAULT_OPTIONS = { snake: 'classic', fruit: 'mixed', fruitCount: 3, theme: 'garden' };
+const DEFAULT_OPTIONS = { snake: 'classic', fruit: 'mixed', fruitCount: 3, theme: 'garden', mapSize: 25 };
 
 const SNAKE_PALETTES = {
   classic: { name: 'CLASSIC', colors: [0x63c24a, 0x50a63a, 0x438c31], head: 0x74cf55 },
@@ -133,10 +134,13 @@ const designDoneBtn = $('design-done-btn');
 const snakeOptionsEl = $('snake-options');
 const fruitOptionsEl = $('fruit-options');
 const countOptionsEl = $('count-options');
+const mapOptionsEl = $('map-options');
 const themeOptionsEl = $('theme-options');
 const snakeColorName = $('snake-color-name');
 const fruitName = $('fruit-name');
 const countName = $('count-name');
+const mapName = $('map-name');
+const mapSizeLabel = $('map-size');
 const themeName = $('theme-name');
 const startBest = $('start-best');
 const overScore = $('over-score');
@@ -167,6 +171,7 @@ function loadOptions() {
   if (opts.fruit !== 'mixed' && !FRUIT_INFO[opts.fruit]) opts.fruit = DEFAULT_OPTIONS.fruit;
   if (!THEMES[opts.theme]) opts.theme = DEFAULT_OPTIONS.theme;
   opts.fruitCount = [1, 3, 5].includes(Number(opts.fruitCount)) ? Number(opts.fruitCount) : DEFAULT_OPTIONS.fruitCount;
+  opts.mapSize = MAP_SIZES.includes(Number(opts.mapSize)) ? Number(opts.mapSize) : DEFAULT_OPTIONS.mapSize;
   return opts;
 }
 function saveOptions() {
@@ -349,6 +354,11 @@ const state = {
   audioMuted: false,
   countdownHideTimer: null,
   designReturn: 'start',
+  // Shared-fruit bookkeeping
+  fruitSync: false,
+  appliedWorldRev: -1,
+  eatenLocally: new Map(),
+  pendingMapSize: null,
 };
 
 /* ═══════════════════════════════════════════════════════════════
@@ -632,19 +642,27 @@ let grassMat = null;
 }
 
 let boardMat = null;
-{
+let boardMesh = null;
+function buildBoard() {
+  if (boardMesh) {
+    scene.remove(boardMesh);
+    boardMesh.geometry.dispose();
+    if (boardMesh.material.map) boardMesh.material.map.dispose();
+    boardMesh.material.dispose();
+  }
   boardMat = new THREE.MeshStandardMaterial({
     map: makeBoardTexture(),
-    color: 0xf2e8d4,
+    color: (THEMES[state.options.theme] || THEMES.garden).board,
     roughness: 0.96,
     metalness: 0,
   });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(GRID, 0.18, GRID), boardMat);
-  board.position.y = -0.09;
-  board.receiveShadow = true;
-  board.castShadow = true;
-  scene.add(board);
+  boardMesh = new THREE.Mesh(new THREE.BoxGeometry(GRID, 0.18, GRID), boardMat);
+  boardMesh.position.y = -0.09;
+  boardMesh.receiveShadow = true;
+  boardMesh.castShadow = true;
+  scene.add(boardMesh);
 }
+buildBoard();
 
 const woodMat = new THREE.MeshStandardMaterial({ color: 0x9b6a45, roughness: 0.8, metalness: 0 });
 const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x7c5134, roughness: 0.85, metalness: 0 });
@@ -678,7 +696,17 @@ function applyTheme(key) {
   }
   renderer.toneMappingExposure = t.exposure;
 }
-{
+let rimGroup = null;
+function buildRim() {
+  if (rimGroup) {
+    scene.remove(rimGroup);
+    const geos = new Set();
+    rimGroup.traverse((o) => { if (o.isMesh) geos.add(o.geometry); });
+    for (const g of geos) g.dispose();
+  }
+  rimGroup = new THREE.Group();
+  scene.add(rimGroup);
+
   const railNS = new RoundedBoxGeometry(GRID + 0.9, 0.42, 0.5, 3, 0.07);
   const railEW = new RoundedBoxGeometry(0.5, 0.42, GRID + 0.9, 3, 0.07);
   const off = BOUND + 0.25;
@@ -687,14 +715,14 @@ function applyTheme(key) {
     rail.position.set(0, 0.21, sz * off);
     rail.castShadow = true;
     rail.receiveShadow = true;
-    scene.add(rail);
+    rimGroup.add(rail);
   }
   for (const sx of [-1, 1]) {
     const rail = new THREE.Mesh(railEW, woodMat);
     rail.position.set(sx * off, 0.21, 0);
     rail.castShadow = true;
     rail.receiveShadow = true;
-    scene.add(rail);
+    rimGroup.add(rail);
   }
 
   const postGeo = new RoundedBoxGeometry(0.68, 0.72, 0.68, 3, 0.09);
@@ -704,7 +732,7 @@ function applyTheme(key) {
       post.position.set(sx * off, 0.36, sz * off);
       post.castShadow = true;
       post.receiveShadow = true;
-      scene.add(post);
+      rimGroup.add(post);
     }
   }
 
@@ -715,15 +743,34 @@ function applyTheme(key) {
       const cap = new THREE.Mesh(capGeo, woodMat);
       cap.position.set(sx * off, 0.76, sz * off);
       cap.castShadow = true;
-      scene.add(cap);
+      rimGroup.add(cap);
     }
   }
 }
+buildRim();
 
 /* ═══════════════════════════════════════════════════════════════
    GARDEN — trees, bushes, flowers, hills
    ═══════════════════════════════════════════════════════════════ */
-{
+let gardenGroup = null;
+function buildGarden() {
+  if (gardenGroup) {
+    scene.remove(gardenGroup);
+    const geos = new Set();
+    const mats = new Set();
+    gardenGroup.traverse((o) => {
+      if (o.isMesh || o.isInstancedMesh) {
+        geos.add(o.geometry);
+        if (o.material) mats.add(o.material);
+      }
+    });
+    for (const g of geos) g.dispose();
+    for (const m of mats) m.dispose();
+  }
+  gardenGroup = new THREE.Group();
+  scene.add(gardenGroup);
+
+  const edge = HALF;
   let seed = 8129;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -739,18 +786,28 @@ function applyTheme(key) {
     new THREE.MeshStandardMaterial({ color: 0x3f8a34, roughness: 0.95, flatShading: true }),
   ];
 
-  const treeAngles = [];
   for (let i = 0; i < 21; i++) {
     const angle = rand() * Math.PI * 2;
-    const radius = 17.5 + rand() * 22;
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
+    const radius = edge + 5 + rand() * 22;
+    let tx = Math.cos(angle) * radius;
+    let tz = Math.sin(angle) * radius;
+    // Keep the whole tree off the board, including the corner regions where
+    // a radial distance would still land inside the square.
+    const treeMargin = BOUND + 3.2;
+    const reach = Math.max(Math.abs(tx), Math.abs(tz));
+    if (reach < treeMargin) {
+      const push = treeMargin / (reach || 1);
+      tx *= push;
+      tz *= push;
+    }
+    const x = tx;
+    const z = tz;
     const s = 0.8 + rand() * 0.95;
 
     const group = new THREE.Group();
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = 0.65;
-    trunk.castShadow = radius < 26;
+    trunk.castShadow = radius < edge + 14;
     group.add(trunk);
 
     const blobs = 2 + ((rand() * 2) | 0);
@@ -760,23 +817,22 @@ function applyTheme(key) {
       const bs = 0.7 + rand() * 0.3;
       blob.scale.set(bs, bs * (0.85 + rand() * 0.25), bs);
       blob.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
-      blob.castShadow = radius < 26;
+      blob.castShadow = radius < edge + 14;
       blob.receiveShadow = true;
       group.add(blob);
     }
     group.position.set(x, 0, z);
     group.scale.setScalar(s);
     group.rotation.y = rand() * Math.PI * 2;
-    scene.add(group);
-    treeAngles.push({ x, z });
+    gardenGroup.add(group);
   }
 
   // bushes just outside the rim — placed along the four sides so none
   // can ever overlap the board (random angles could otherwise land on it)
   for (let i = 0; i < 14; i++) {
     const side = (rand() * 4) | 0;
-    const radius = 14.4 + rand() * 2.2;
-    const along = (rand() - 0.5) * 6; // -3 .. 3 along the side
+    const radius = edge + 2.4 + rand() * 2.2;
+    const along = (rand() - 0.5) * edge * 0.5;
     let x = 0;
     let z = 0;
     if (side === 0) { x = along; z = radius; }
@@ -789,20 +845,33 @@ function applyTheme(key) {
     bush.rotation.y = rand() * Math.PI;
     bush.castShadow = true;
     bush.receiveShadow = true;
-    scene.add(bush);
+    gardenGroup.add(bush);
   }
 
-  // flowers
+  // flowers — decorative only, so keep them strictly outside the board.
+  // A circular radius is not enough: the corner of the square board reaches
+  // further out than its edge, which is how flowers ended up on the map.
   const flowerGeo = new THREE.IcosahedronGeometry(0.08, 0);
   const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: false });
   const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, 110);
   const dummy = new THREE.Object3D();
   const flowerColors = [0xffffff, 0xffd75e, 0xff8fb0, 0xd8a3ff];
   const cTmp = new THREE.Color();
+  const flowerMargin = BOUND + 1.2;
   for (let i = 0; i < 110; i++) {
     const angle = rand() * Math.PI * 2;
-    const radius = 13.8 + rand() * 19;
-    dummy.position.set(Math.cos(angle) * radius, 0.05, Math.sin(angle) * radius);
+    const radius = flowerMargin + rand() * 19;
+    let fx = Math.cos(angle) * radius;
+    let fz = Math.sin(angle) * radius;
+    // A point is outside the square only when one coordinate clears the
+    // fence. Push diagonal points outward until that is true.
+    const reach = Math.max(Math.abs(fx), Math.abs(fz));
+    if (reach < flowerMargin) {
+      const push = flowerMargin / (reach || 1);
+      fx *= push;
+      fz *= push;
+    }
+    dummy.position.set(fx, 0.05, fz);
     dummy.scale.setScalar(0.7 + rand() * 0.8);
     dummy.rotation.y = rand() * Math.PI;
     dummy.updateMatrix();
@@ -812,7 +881,7 @@ function applyTheme(key) {
   }
   flowerMesh.instanceColor.needsUpdate = true;
   flowerMesh.receiveShadow = true;
-  scene.add(flowerMesh);
+  gardenGroup.add(flowerMesh);
 
   // distant hills
   const hillMats = [
@@ -822,14 +891,65 @@ function applyTheme(key) {
   ];
   for (let i = 0; i < 7; i++) {
     const angle = (i / 7) * Math.PI * 2 + rand() * 0.4;
-    const radius = 74 + rand() * 24;
+    const radius = edge * 2 + 50 + rand() * 24;
     const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), hillMats[i % hillMats.length]);
     hill.scale.set(26 + rand() * 20, 9 + rand() * 7, 18 + rand() * 14);
     hill.position.set(Math.cos(angle) * radius, -2.5, Math.sin(angle) * radius);
     hill.rotation.y = rand() * Math.PI;
-    scene.add(hill);
+    gardenGroup.add(hill);
   }
 }
+buildGarden();
+
+/* ═══════════════════════════════════════════════════════════════
+   BOARD SIZE — shared by the whole lobby
+   ═══════════════════════════════════════════════════════════════ */
+function updateShadowBounds() {
+  const extent = BOUND + 7;
+  sun.shadow.camera.left = -extent;
+  sun.shadow.camera.right = extent;
+  sun.shadow.camera.top = extent;
+  sun.shadow.camera.bottom = -extent;
+  sun.shadow.camera.updateProjectionMatrix();
+}
+
+function updateMapLabel() {
+  if (mapSizeLabel) mapSizeLabel.textContent = `${GRID} × ${GRID}`;
+}
+
+function setGridSize(size) {
+  const next = MAP_SIZES.includes(Number(size)) ? Number(size) : GRID;
+  if (next === GRID) return false;
+  GRID = next;
+  HALF = (GRID - 1) / 2;
+  BOUND = GRID / 2;
+  buildBoard();
+  buildRim();
+  buildGarden();
+  updateShadowBounds();
+  updateMapLabel();
+  state.cameraReady = false;
+  state.appliedWorldRev = -1;
+  if (state.mode === 'menu') resetGame();
+  return true;
+}
+
+// Resizing is instant on the title screen; mid-run it is deferred until the
+// next run so a snake can never end up outside the board.
+function applyMapSize(size) {
+  const next = MAP_SIZES.includes(Number(size)) ? Number(size) : GRID;
+  if (next === GRID) {
+    state.pendingMapSize = null;
+    return;
+  }
+  if (state.mode === 'menu') {
+    state.pendingMapSize = null;
+    setGridSize(next);
+  } else {
+    state.pendingMapSize = next;
+  }
+}
+
 
 /* ═══════════════════════════════════════════════════════════════
    SNAKE
@@ -1214,6 +1334,68 @@ function pickFruitKind() {
   return FRUIT_INFO[f] ? f : 'apple';
 }
 
+// True while the relay is connected. From then on the server owns fruit
+// positions, kinds and count, so every snake in the lobby races for the same
+// fruit instead of eating its own private copy.
+function fruitSyncActive() {
+  // hasWorld is false against an older movement-only relay, so the client
+  // keeps its own fruit instead of waiting for a board that never arrives.
+  return net.status === 'online' && net.hasWorld;
+}
+
+function resolveFruitKind(kind) {
+  const chosen = state.options.fruit;
+  if (chosen !== 'mixed') return FRUIT_INFO[chosen] ? chosen : 'apple';
+  return FRUIT_INFO[kind] ? kind : 'apple';
+}
+
+function applyServerFruits(serverFruits) {
+  const now = performance.now();
+  for (const [id, at] of state.eatenLocally) {
+    if (now - at > 2500) state.eatenLocally.delete(id);
+  }
+
+  const serverIds = new Set();
+  const next = [];
+  for (const raw of serverFruits) {
+    const id = Number(raw.id);
+    if (!Number.isFinite(id)) continue;
+    serverIds.add(id);
+    // Hide fruit this client just ate until the relay confirms its removal.
+    if (state.eatenLocally.has(id)) continue;
+    const existing = state.foods.find((fruit) => fruit.id === id);
+    next.push({
+      id,
+      x: clamp(Math.round(Number(raw.x)), 0, GRID - 1),
+      z: clamp(Math.round(Number(raw.z)), 0, GRID - 1),
+      kind: resolveFruitKind(raw.kind),
+      pop: existing ? (existing.pop ?? 0) : 1,
+    });
+  }
+  for (const id of [...state.eatenLocally.keys()]) {
+    if (!serverIds.has(id)) state.eatenLocally.delete(id);
+  }
+  state.foods = next;
+}
+
+function syncFruitSource() {
+  if (fruitSyncActive()) {
+    state.fruitSync = true;
+    const rev = net.worldRev;
+    if (rev !== state.appliedWorldRev) {
+      state.appliedWorldRev = rev;
+      applyServerFruits(net.fruits);
+    }
+  } else if (state.fruitSync || state.foods.some((fruit) => fruit.id !== undefined)) {
+    // The relay went away mid-run: keep playing on a private board.
+    state.fruitSync = false;
+    state.appliedWorldRev = -1;
+    state.eatenLocally.clear();
+    for (const fruit of state.foods) delete fruit.id;
+    syncFruitCount();
+  }
+}
+
 function occupyFruits(set) {
   for (const f of state.foods) set.add(f.x * GRID + f.z);
 }
@@ -1245,6 +1427,7 @@ function pickFruitCell(first, occupied) {
 }
 
 function spawnFruit(first = false) {
+  if (fruitSyncActive()) return null;
   if (state.foods.length >= MAX_FRUITS) return null;
   const occupied = new Set(state.snake.map((c) => c.x * GRID + c.z));
   occupyFruits(occupied);
@@ -1256,11 +1439,16 @@ function spawnFruit(first = false) {
 
 function resetFruits() {
   state.foods = [];
+  state.eatenLocally.clear();
+  state.appliedWorldRev = -1;
+  if (fruitSyncActive()) return;
   const count = clamp(state.options.fruitCount, 1, MAX_FRUITS);
   for (let i = 0; i < count; i++) spawnFruit(i === 0);
 }
 
 function syncFruitCount() {
+  // Online, the relay decides how many fruits sit on the shared board.
+  if (fruitSyncActive()) return;
   const count = clamp(state.options.fruitCount, 1, MAX_FRUITS);
   while (state.foods.length < count) {
     if (!spawnFruit(false)) break;
@@ -1333,7 +1521,7 @@ function showScreen(name) {
 /* ═══════════════════════════════════════════════════════════════
    DESIGN LAB UI
    ═══════════════════════════════════════════════════════════════ */
-const designRefs = { built: false, snake: {}, fruit: {}, count: {}, theme: {} };
+const designRefs = { built: false, snake: {}, fruit: {}, count: {}, map: {}, theme: {} };
 
 function makeDesignButton(className, value, label, onClick) {
   const b = document.createElement('button');
@@ -1381,6 +1569,12 @@ function ensureDesignUI() {
     designRefs.count[n] = b;
   }
 
+  for (const n of MAP_SIZES) {
+    const b = makeDesignButton('seg', n, `${n}×${n}`, () => setOption('mapSize', n));
+    mapOptionsEl.appendChild(b);
+    designRefs.map[n] = b;
+  }
+
   for (const [key, t] of Object.entries(THEMES)) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1402,11 +1596,13 @@ function updateDesignUI() {
   for (const [key, b] of Object.entries(designRefs.snake)) b.classList.toggle('active', key === o.snake);
   for (const [key, b] of Object.entries(designRefs.fruit)) b.classList.toggle('active', key === o.fruit);
   for (const [key, b] of Object.entries(designRefs.count)) b.classList.toggle('active', Number(key) === o.fruitCount);
+  for (const [key, b] of Object.entries(designRefs.map)) b.classList.toggle('active', Number(key) === o.mapSize);
   for (const [key, b] of Object.entries(designRefs.theme)) b.classList.toggle('active', key === o.theme);
 
   snakeColorName.textContent = SNAKE_PALETTES[o.snake].name;
   fruitName.textContent = o.fruit === 'mixed' ? 'MIXED' : FRUIT_INFO[o.fruit].name;
   countName.textContent = String(o.fruitCount);
+  if (mapName) mapName.textContent = `${o.mapSize} × ${o.mapSize}`;
   themeName.textContent = THEMES[o.theme].name;
 }
 
@@ -1414,15 +1610,35 @@ function applyOptions() {
   applySnakePalette(state.options.snake);
   applyTheme(state.options.theme);
   syncFruitCount();
+  // Re-resolve shared fruit skins against the new local skin choice.
+  if (fruitSyncActive()) state.appliedWorldRev = -1;
+}
+
+function onlineLobby() {
+  return net.status === 'online' && net.hasWorld;
 }
 
 function setOption(key, value) {
-  if (key === 'fruitCount') value = Number(value);
+  if (key === 'fruitCount' || key === 'mapSize') value = Number(value);
   if (state.options[key] === value) return;
+
+  // Map size and fruit count are lobby-wide while connected, so ask the
+  // relay and let its broadcast update every client (including this one).
+  if (onlineLobby() && (key === 'mapSize' || key === 'fruitCount')) {
+    net.setLobby({ [key]: value });
+    audio.click();
+    return;
+  }
+
   state.options[key] = value;
   saveOptions();
-  applyOptions();
-  updateDesignUI();
+  if (key === 'mapSize') {
+    applyMapSize(value);
+    updateDesignUI();
+  } else {
+    applyOptions();
+    updateDesignUI();
+  }
   audio.click();
 }
 
@@ -1547,12 +1763,41 @@ function setCountdownText(text) {
 /* ═══════════════════════════════════════════════════════════════
    FLOW
    ═══════════════════════════════════════════════════════════════ */
+// Adopt the relay's lobby settings and drop any solo-only resize, so a
+// deferred local map change can never override the shared board.
+function syncLobbySettings() {
+  if (!onlineLobby() || !net.lobby.seen) return false;
+  const lobby = net.lobby;
+  let changed = false;
+  if (state.options.mapSize !== lobby.mapSize) {
+    state.options.mapSize = lobby.mapSize;
+    changed = true;
+  }
+  if (state.options.fruitCount !== lobby.fruitCount) {
+    state.options.fruitCount = lobby.fruitCount;
+    changed = true;
+  }
+  state.pendingMapSize = null;
+  if (changed) {
+    saveOptions();
+    updateDesignUI();
+  }
+  if (lobby.mapSize !== GRID) setGridSize(lobby.mapSize);
+  return true;
+}
+
 function startGame() {
   audio.init();
   audio.click();
   if (state.countdownHideTimer) {
     clearTimeout(state.countdownHideTimer);
     state.countdownHideTimer = null;
+  }
+  if (!syncLobbySettings()) {
+    if (state.pendingMapSize && state.pendingMapSize !== GRID) {
+      setGridSize(state.pendingMapSize);
+    }
+    state.pendingMapSize = null;
   }
   resetGame();
   state.mode = 'countdown';
@@ -1570,6 +1815,12 @@ function startGame() {
 
 function toMenu() {
   net.leave();
+  if (!syncLobbySettings()) {
+    if (state.pendingMapSize && state.pendingMapSize !== GRID) {
+      setGridSize(state.pendingMapSize);
+    }
+    state.pendingMapSize = null;
+  }
   resetGame();
   state.mode = 'menu';
   state.menuAngle = 0.6;
@@ -1735,7 +1986,15 @@ function tick() {
     flash('rgba(255,220,150,0.55)', 0.2);
     audio.eat(state.combo);
     scorePopup(points, state.combo);
-    spawnFruit(false);
+
+    if (fruitSyncActive() && Number.isFinite(eatenFruit.id)) {
+      // Tell the relay this fruit is gone so nobody else can eat it. The
+      // local board hides it until the next snapshot confirms.
+      state.eatenLocally.set(eatenFruit.id, performance.now());
+      net.eat(eatenFruit.id);
+    } else {
+      spawnFruit(false);
+    }
   }
 
   state.maxLen = Math.max(state.maxLen, state.snake.length);
@@ -1788,13 +2047,14 @@ function updateCamera(dt) {
 
   if (state.mode === 'menu') {
     state.menuAngle += dt * 0.045;
+    const orbit = Math.max(19.5, HALF + 7);
     desiredPos.set(
-      Math.cos(state.menuAngle) * 19.5,
-      11.2 + Math.sin(state.menuAngle * 0.7) * 0.6,
-      Math.sin(state.menuAngle) * 19.5
+      Math.cos(state.menuAngle) * orbit,
+      Math.max(11.2, 11.2 + (GRID - 25) * 0.28) + Math.sin(state.menuAngle * 0.7) * 0.6,
+      Math.sin(state.menuAngle) * orbit
     );
     lookTarget.set(0, 0.3, 0);
-    targetFov = 52;
+    targetFov = GRID > 30 ? 58 : 52;
     kPos = 2.5;
     kRot = 2.5;
     useLookAt = true;
@@ -2258,6 +2518,7 @@ function update(dt) {
     }
   }
 
+  syncFruitSource();
   updateSnakeVisuals();
   updateRemoteVisuals(dt);
   updateFruitVisuals(dt);
@@ -2404,6 +2665,10 @@ function animate(now) {
 resetGame();
 state.mode = 'menu';
 state.menuAngle = 0.6;
+applyMapSize(state.options.mapSize);
+resetGame();
+updateShadowBounds();
+updateMapLabel();
 ensureDesignUI();
 updateDesignUI();
 applyOptions();
@@ -2411,6 +2676,43 @@ startBest.textContent = padScore(state.best);
 bestEl.textContent = padScore(state.best);
 updateCamLabel();
 showScreen('start');
+
+net.onLobby((lobby) => {
+  if (net.status !== 'online') return;
+  let changed = false;
+  if (state.options.mapSize !== lobby.mapSize) {
+    state.options.mapSize = lobby.mapSize;
+    changed = true;
+  }
+  if (state.options.fruitCount !== lobby.fruitCount) {
+    state.options.fruitCount = lobby.fruitCount;
+    changed = true;
+  }
+  if (changed) {
+    saveOptions();
+    updateDesignUI();
+    state.appliedWorldRev = -1;
+  }
+
+  if (lobby.mapSize !== GRID) {
+    if (state.mode === 'playing' || state.mode === 'paused' || state.mode === 'countdown' || state.mode === 'dying') {
+      // Only possible when reconnecting to a relay whose lobby differs from
+      // the run in progress, so restart cleanly on the shared board.
+      setGridSize(lobby.mapSize);
+      toast('LOBBY MAP CHANGED — RESTARTING');
+      startGame();
+      return;
+    }
+    applyMapSize(lobby.mapSize);
+  } else {
+    state.pendingMapSize = null;
+  }
+});
+
+net.onLobbyLocked(() => {
+  toast('MAP LOCKED — RUN IN PROGRESS');
+  updateDesignUI();
+});
 
 net.onStatus((info) => {
   updateNetworkHUD();

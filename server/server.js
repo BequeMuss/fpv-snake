@@ -6,12 +6,29 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = Number(process.env.PORT) || 3000;
-const GRID = 25;
+const MAP_SIZES = [25, 35, 45];
 const MAX_PLAYERS = 16;
 const MAX_SEGMENTS = 96;
+const START_LEN = 3;
+const MAX_FRUITS = 5;
 const SNAPSHOT_MS = 50; // 20 broadcasts per second
 const STALE_MS = 12000;
 const MIN_STATE_GAP_MS = 12; // ignores floods, while allowing 20 Hz clients
+
+// One shared lobby for everyone connected to this relay. The map size and the
+// number of fruits are owned by the server so every browser plays the same
+// board with the same fruit. Fruit themselves are server-authoritative: a
+// client announces the fruit it ate and the relay removes it for everybody.
+const lobby = {
+  mapSize: MAP_SIZES[0],
+  fruitCount: 3,
+};
+
+let fruits = [];
+let nextFruitId = 1;
+let worldRev = 0;
+
+const FRUIT_KINDS = ["apple", "orange", "banana", "berry", "melon", "cherry"];
 
 // Set CLIENT_ORIGIN in Render to your GitHub Pages URL once everything works.
 // A comma-separated list is supported (for example localhost + production).
@@ -52,7 +69,13 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-  res.json({ ok: true, players: players.size, uptime: process.uptime() });
+  res.json({
+    ok: true,
+    players: players.size,
+    lobby: publicLobby(),
+    fruits: fruits.length,
+    uptime: process.uptime(),
+  });
 });
 
 const PALETTES = new Set([
@@ -60,14 +83,24 @@ const PALETTES = new Set([
 ]);
 
 // A few fallback lanes, used only if a client's first payload is malformed.
-const SPAWNS = [
-  { x: 12, z: 19, dir: { x: 0, z: -1 } },
-  { x: 5, z: 12, dir: { x: 1, z: 0 } },
-  { x: 19, z: 12, dir: { x: -1, z: 0 } },
-  { x: 12, z: 5, dir: { x: 0, z: 1 } },
-  { x: 5, z: 5, dir: { x: 1, z: 0 } },
-  { x: 19, z: 19, dir: { x: -1, z: 0 } },
+const SPAWN_LANES = [
+  { fx: 0.5, fz: 0.16, dir: { x: 0, z: -1 } },
+  { fx: 0.16, fz: 0.5, dir: { x: 1, z: 0 } },
+  { fx: 0.84, fz: 0.5, dir: { x: -1, z: 0 } },
+  { fx: 0.5, fz: 0.84, dir: { x: 0, z: 1 } },
+  { fx: 0.16, fz: 0.16, dir: { x: 1, z: 0 } },
+  { fx: 0.84, fz: 0.84, dir: { x: -1, z: 0 } },
 ];
+
+function spawnForSlot(slot) {
+  const grid = lobby.mapSize;
+  const lane = SPAWN_LANES[slot % SPAWN_LANES.length];
+  return {
+    x: clampInt(lane.fx * (grid - 1), 0, grid - 1, 0),
+    z: clampInt(lane.fz * (grid - 1), 0, grid - 1, 0),
+    dir: { ...lane.dir },
+  };
+}
 
 function clampInt(value, min, max, fallback) {
   const n = Math.round(Number(value));
@@ -77,13 +110,14 @@ function clampInt(value, min, max, fallback) {
 
 function sanitizeSnake(rawSnake) {
   if (!Array.isArray(rawSnake)) return [];
+  const grid = lobby.mapSize;
   const snake = [];
   const limit = Math.min(rawSnake.length, MAX_SEGMENTS);
   for (let i = 0; i < limit; i++) {
     const cell = rawSnake[i];
     if (!cell || typeof cell !== "object") break;
-    const x = clampInt(cell.x, 0, GRID - 1, -1);
-    const z = clampInt(cell.z, 0, GRID - 1, -1);
+    const x = clampInt(cell.x, 0, grid - 1, -1);
+    const z = clampInt(cell.z, 0, grid - 1, -1);
     if (x < 0 || z < 0) break;
     snake.push({ x, z });
   }
@@ -99,18 +133,19 @@ function sanitizeDir(rawDir) {
 }
 
 function makeSpawnSnake(spawn) {
+  const grid = lobby.mapSize;
   const snake = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < START_LEN; i++) {
     snake.push({
-      x: Math.min(GRID - 1, Math.max(0, spawn.x - spawn.dir.x * i)),
-      z: Math.min(GRID - 1, Math.max(0, spawn.z - spawn.dir.z * i)),
+      x: Math.min(grid - 1, Math.max(0, spawn.x - spawn.dir.x * i)),
+      z: Math.min(grid - 1, Math.max(0, spawn.z - spawn.dir.z * i)),
     });
   }
   return snake;
 }
 
 function createPlayer(id) {
-  const spawn = SPAWNS[players.size % SPAWNS.length];
+  const spawn = spawnForSlot(players.size);
   return {
     id,
     snake: makeSpawnSnake(spawn),
@@ -145,12 +180,91 @@ function rejectFull(socket) {
   setTimeout(() => socket.disconnect(true), 250);
 }
 
+function publicLobby() {
+  return { mapSize: lobby.mapSize, fruitCount: lobby.fruitCount };
+}
+
+function fruitCellKey(x, z) {
+  return z * lobby.mapSize + x;
+}
+
+function occupiedCells() {
+  const occupied = new Set();
+  for (const fruit of fruits) occupied.add(fruitCellKey(fruit.x, fruit.z));
+  for (const player of players.values()) {
+    for (const cell of player.snake) occupied.add(fruitCellKey(cell.x, cell.z));
+  }
+  return occupied;
+}
+
+function addFruit() {
+  if (fruits.length >= Math.min(MAX_FRUITS, lobby.fruitCount)) return null;
+  const grid = lobby.mapSize;
+  const occupied = occupiedCells();
+  const heads = [];
+  for (const player of players.values()) {
+    if (player.snake[0]) heads.push(player.snake[0]);
+  }
+
+  let cell = null;
+  for (let tries = 0; tries < 600; tries++) {
+    const x = (Math.random() * grid) | 0;
+    const z = (Math.random() * grid) | 0;
+    if (occupied.has(fruitCellKey(x, z))) continue;
+    let tooClose = false;
+    for (const head of heads) {
+      if (Math.abs(head.x - x) + Math.abs(head.z - z) < 4) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+    cell = { x, z };
+    break;
+  }
+  if (!cell) {
+    for (let i = 0; i < grid * grid; i++) {
+      if (occupied.has(i)) continue;
+      cell = { x: i % grid, z: (i / grid) | 0 };
+      break;
+    }
+  }
+  if (!cell) return null;
+
+  const fruit = {
+    id: nextFruitId++,
+    x: cell.x,
+    z: cell.z,
+    kind: FRUIT_KINDS[(Math.random() * FRUIT_KINDS.length) | 0],
+  };
+  fruits.push(fruit);
+  worldRev++;
+  return fruit;
+}
+
+function ensureFruits() {
+  const want = Math.min(MAX_FRUITS, Math.max(1, lobby.fruitCount));
+  let guard = 0;
+  while (fruits.length < want && guard++ < 10) {
+    if (!addFruit()) break;
+  }
+  if (fruits.length > want) {
+    fruits.length = want;
+    worldRev++;
+  }
+}
+
 function broadcastState() {
   const snapshot = {};
   for (const [id, player] of players) {
     snapshot[id] = publicPlayer(player);
   }
-  io.emit("state", snapshot);
+  io.emit("state", {
+    players: snapshot,
+    fruits,
+    lobby: publicLobby(),
+    rev: worldRev,
+  });
 }
 
 io.on("connection", (socket) => {
@@ -163,9 +277,63 @@ io.on("connection", (socket) => {
   // connects, so people sitting on the title screen do not appear in a run.
   socket.emit("welcome", {
     id: socket.id,
-    grid: GRID,
+    grid: lobby.mapSize,
+    lobby: publicLobby(),
     snapshotMs: SNAPSHOT_MS,
     players: players.size,
+  });
+
+  // Lobby-wide settings. Anyone on the title screen may propose them; the
+  // relay is the source of truth and echoes the result back to everyone.
+  socket.on("lobby", (payload) => {
+    if (!payload || typeof payload !== "object") return;
+
+    const nextMap = Number(payload.mapSize);
+    if (MAP_SIZES.includes(nextMap) && nextMap !== lobby.mapSize) {
+      // A resize mid-run would put bodies outside the board, so it is only
+      // accepted while every player is on the menu.
+      if (players.size > 0) {
+        socket.emit("lobby-locked", { lobby: publicLobby() });
+        return;
+      }
+      lobby.mapSize = nextMap;
+      fruits = [];
+      nextFruitId = 1;
+      worldRev++;
+    }
+
+    const nextCount = clampInt(payload.fruitCount, 1, MAX_FRUITS, lobby.fruitCount);
+    if (nextCount !== lobby.fruitCount) {
+      lobby.fruitCount = nextCount;
+      worldRev++;
+    }
+
+    ensureFruits();
+    io.emit("lobby", publicLobby());
+    broadcastState();
+  });
+
+  // A client ate a fruit. The relay removes it for the whole lobby and puts a
+  // fresh one on the board, so nobody else can eat the same fruit.
+  socket.on("eat", (payload) => {
+    const fruitId = clampInt(payload && payload.fruitId, -1, Number.MAX_SAFE_INTEGER, -1);
+    if (fruitId < 0) return;
+    const player = players.get(socket.id);
+    if (!player) return;
+
+    const index = fruits.findIndex((fruit) => fruit.id === fruitId);
+    if (index < 0) return;
+
+    // The client's published head can lag one tick behind, so allow a small
+    // radius instead of demanding an exact cell match.
+    const fruit = fruits[index];
+    const head = player.snake[0];
+    if (head && Math.abs(head.x - fruit.x) + Math.abs(head.z - fruit.z) > 3) return;
+
+    fruits.splice(index, 1);
+    worldRev++;
+    ensureFruits();
+    broadcastState();
   });
 
   socket.on("state", (payload) => {
@@ -215,8 +383,11 @@ io.on("connection", (socket) => {
   });
 });
 
-// Broadcast every player's snake 20 times per second, exactly like the
-// movement relay in the blueprint (but with the full snake body).
+// Fill the board before the first client arrives.
+ensureFruits();
+
+// Broadcast every player's snake + the shared fruit 20 times per second,
+// exactly like the movement relay in the blueprint (but with the full body).
 setInterval(broadcastState, SNAPSHOT_MS);
 
 // Drop clients that stopped reporting in (lost network, sleeping laptop,

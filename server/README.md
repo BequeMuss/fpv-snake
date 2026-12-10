@@ -1,9 +1,10 @@
 # SNAKE 3D — multiplayer relay
 
 A tiny Node.js + Socket.io relay for the SNAKE 3D client. It does not simulate
-the game. Each browser keeps its own 0-ping local snake and publishes a
-snapshot 20 times per second; the server broadcasts everyone's latest snake
-back to the group.
+snakes. Each browser keeps its own 0-ping local snake and publishes a snapshot
+20 times per second; the server broadcasts everyone's latest snake back to the
+group. The relay does own the shared fruit and the lobby-wide map settings, so
+every player races for the same fruit on the same board.
 
 ## Run locally
 
@@ -66,16 +67,23 @@ authentication — do not treat it as anti-cheat.
 | Event | Direction | Payload |
 | --- | --- | --- |
 | `state` | client → server | `{ snake, dir, score, boosting, palette, stepDuration, alive }` |
-| `state` | server → client | `{ [socketId]: { snake, dir, score, boosting, palette, stepDuration, alive } }` |
+| `state` | server → client | `{ players: { [socketId]: { snake, dir, score, boosting, palette, stepDuration, alive } }, fruits, lobby, rev }` |
+| `lobby` | client → server | `{ mapSize?, fruitCount? }` |
+| `lobby` | server → client | `{ mapSize, fruitCount }` |
+| `lobby-locked` | server → client | `{ lobby }` when a map resize is refused because a run is in progress |
+| `eat` | client → server | `{ fruitId }` — the relay removes that fruit for everyone and spawns a new one |
 | `leave` | client → server | removes the snake immediately (title screen / game over) |
 
-The server clamps every cell to the 25×25 board, caps each body at 96
-segments, ignores message floods, and removes players that stop updating for
-12 seconds.
+The relay is authoritative for the shared fruit and for the lobby's map size
+and fruit count. It clamps every cell to the current map size, caps each body
+at 96 segments, ignores message floods, and removes players that stop updating
+for 12 seconds.
 
-## Limitations
+`fruits` is a list of `{ id, x, z, kind }`. The relay removes a fruit when a
+client reports it with `eat` (after a small proximity sanity check against that
+client's published head) and immediately fills the board back up to
+`fruitCount`.
 
-Only snake movement, colors, scores, and alive state are shared. Fruit, combo,
-and collisions are still simulated locally in each browser, matching the
-"movement relay" stage of the blueprint. Shared fruit, collisions between
-snakes, and lobbies are the next gameplay layer.
+The map can be changed only while no snake is active, because resizing
+mid-run could leave bodies outside the board. Fruit count can change at any
+time.
