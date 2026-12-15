@@ -953,6 +953,17 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   background: var(--chip, var(--green));
   vertical-align: -1px;
 }
+.chip.chip-image::before {
+  width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  border-radius: 3px;
+  border: 1px solid rgba(50, 76, 43, 0.25);
+  background: var(--chip, var(--green));
+  background-size: cover;
+  background-position: center;
+  vertical-align: -5px;
+}
 .segmented {
   display: inline-flex;
   overflow: hidden;
@@ -1019,6 +1030,56 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   box-shadow: 0 0 0 2px var(--green-light), 3px 3px 0 rgba(50, 76, 43, 0.2);
 }
 .theme-swatch.active .theme-name { color: var(--ink); }
+.floor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 7px;
+  margin-top: 9px;
+}
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  font-family: var(--font-display);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid rgba(50, 76, 43, 0.28);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 rgba(50, 76, 43, 0.12);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+.mini-btn:hover { transform: translateY(-1px); background: #fff; }
+.mini-btn:active { transform: translateY(1px); box-shadow: 1px 1px 0 rgba(50, 76, 43, 0.12); }
+.mini-btn[hidden] { display: none; }
+.floor-url {
+  flex: 1 1 170px;
+  min-width: 0;
+  padding: 8px 10px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid rgba(50, 76, 43, 0.28);
+  border-radius: 4px;
+  box-shadow: inset 1px 1px 0 rgba(50, 76, 43, 0.08);
+}
+.floor-url::placeholder { color: rgba(82, 99, 67, 0.6); }
+.floor-url:focus { outline: 2px solid var(--green-light); outline-offset: 1px; }
+.floor-status {
+  margin-top: 8px;
+  min-height: 17px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+.floor-status.error { color: var(--red); }
 .design-modal .modal-actions { margin-top: 20px; }
 .design-modal .modal-foot { text-align: center; }
 

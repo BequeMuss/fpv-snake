@@ -90,6 +90,7 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 - **Fruit on board** — 1, 3, or 5 simultaneous fruits to chase (lobby-wide online).
 - **Map size** — 25 × 25, 35 × 35, or 45 × 45 (lobby-wide online).
 - **Background** — Garden, Sunset, Night, Snow, or Candy themes with matching sky, lighting, and board.
+- **Floor** — the classic checkerboard, or your own image from a file or URL. The image is drawn once inside every tile and saved on this device. URL images need a host that allows cross-origin access; if one is blocked, download it and upload the file instead.
 
 ## Rules
 

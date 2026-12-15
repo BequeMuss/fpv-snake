@@ -32,7 +32,14 @@ const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
 /* ═══════════════════════════════════════════════════════════════
    DESIGN OPTIONS
    ═══════════════════════════════════════════════════════════════ */
-const DEFAULT_OPTIONS = { snake: 'classic', fruit: 'mixed', fruitCount: 3, theme: 'garden', mapSize: 25 };
+const DEFAULT_OPTIONS = {
+  snake: 'classic',
+  fruit: 'mixed',
+  fruitCount: 3,
+  theme: 'garden',
+  mapSize: 25,
+  floor: 'checker',
+};
 
 const SNAKE_PALETTES = {
   classic: { name: 'CLASSIC', colors: [0x63c24a, 0x50a63a, 0x438c31], head: 0x74cf55 },
@@ -136,12 +143,20 @@ const fruitOptionsEl = $('fruit-options');
 const countOptionsEl = $('count-options');
 const mapOptionsEl = $('map-options');
 const themeOptionsEl = $('theme-options');
+const floorOptionsEl = $('floor-options');
 const snakeColorName = $('snake-color-name');
 const fruitName = $('fruit-name');
 const countName = $('count-name');
 const mapName = $('map-name');
 const mapSizeLabel = $('map-size');
 const themeName = $('theme-name');
+const floorNameEl = $('floor-name');
+const floorFileBtn = $('floor-file-btn');
+const floorFileInput = $('floor-file');
+const floorUrlInput = $('floor-url');
+const floorUrlBtn = $('floor-url-btn');
+const floorRemoveBtn = $('floor-remove-btn');
+const floorStatusEl = $('floor-status');
 const startBest = $('start-best');
 const overScore = $('over-score');
 const overLength = $('over-length');
@@ -172,6 +187,7 @@ function loadOptions() {
   if (!THEMES[opts.theme]) opts.theme = DEFAULT_OPTIONS.theme;
   opts.fruitCount = [1, 3, 5].includes(Number(opts.fruitCount)) ? Number(opts.fruitCount) : DEFAULT_OPTIONS.fruitCount;
   opts.mapSize = MAP_SIZES.includes(Number(opts.mapSize)) ? Number(opts.mapSize) : DEFAULT_OPTIONS.mapSize;
+  opts.floor = opts.floor === 'custom' ? 'custom' : DEFAULT_OPTIONS.floor;
   return opts;
 }
 function saveOptions() {
@@ -359,6 +375,11 @@ const state = {
   appliedWorldRev: -1,
   eatenLocally: new Map(),
   pendingMapSize: null,
+  // Custom floor image (decoded + data URL + label)
+  floorImage: null,
+  floorSrc: '',
+  floorName: '',
+  floorThumb: '',
 };
 
 /* ═══════════════════════════════════════════════════════════════
@@ -452,7 +473,18 @@ function makeBoardTexture() {
     }
   }
 
-  g.strokeStyle = 'rgba(72, 92, 52, 0.26)';
+  // Custom floor: the whole image is drawn once inside every tile. The
+  // checkerboard stays underneath so transparent PNGs still read as tiles.
+  const floor = floorImageActive() ? state.floorImage : null;
+  if (floor) {
+    for (let z = 0; z < GRID; z++) {
+      for (let x = 0; x < GRID; x++) {
+        drawCoverImage(g, floor, x * cs, z * cs, cs, cs);
+      }
+    }
+  }
+
+  g.strokeStyle = floor ? 'rgba(30, 44, 26, 0.34)' : 'rgba(72, 92, 52, 0.26)';
   g.lineWidth = 2;
   for (let i = 0; i <= GRID; i++) {
     g.beginPath();
@@ -652,7 +684,9 @@ function buildBoard() {
   }
   boardMat = new THREE.MeshStandardMaterial({
     map: makeBoardTexture(),
-    color: (THEMES[state.options.theme] || THEMES.garden).board,
+    // A custom floor image is shown untinted; the theme tint only applies to
+    // the generated checkerboard.
+    color: floorImageActive() ? 0xffffff : (THEMES[state.options.theme] || THEMES.garden).board,
     roughness: 0.96,
     metalness: 0,
   });
@@ -686,7 +720,7 @@ function applyTheme(key) {
   fill.color.setHex(t.fill);
   fill.intensity = t.fillInt;
   if (grassMat) grassMat.color.setHex(t.grass);
-  if (boardMat) boardMat.color.setHex(t.board);
+  if (boardMat) boardMat.color.setHex(floorImageActive() ? 0xffffff : t.board);
   woodMat.color.setHex(t.wood);
   woodDarkMat.color.setHex(t.woodDark);
   if (cloudMat) cloudMat.color.setHex(t.cloud);
@@ -947,6 +981,226 @@ function applyMapSize(size) {
     setGridSize(next);
   } else {
     state.pendingMapSize = next;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CUSTOM FLOOR — one image per tile
+   ═══════════════════════════════════════════════════════════════ */
+const FLOOR_KEY = 'classic-snake-3d-floor';
+const FLOOR_MAX_PX = 512;
+
+function floorImageActive() {
+  const img = state.floorImage;
+  return state.options.floor === 'custom' && !!img && img.complete && img.naturalWidth > 0;
+}
+
+// Fill a rect with an image using object-fit: cover semantics, so each tile
+// shows one complete (center-cropped) copy without stretching it.
+function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const ir = iw / ih;
+  const cr = dw / dh;
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+  if (ir > cr) {
+    sw = ih * cr;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / cr;
+    sy = (ih - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function setFloorStatus(message, isError = false) {
+  if (!floorStatusEl) return;
+  floorStatusEl.textContent = message;
+  floorStatusEl.classList.toggle('error', Boolean(isError));
+}
+
+function shortFloorName(name) {
+  const text = String(name || 'MY IMAGE').replace(/\s+/g, ' ').trim();
+  return text.length > 24 ? text.slice(0, 21) + '…' : text;
+}
+
+// Shrink the image before saving it: 512px is plenty for a tile texture and
+// keeps the data URL inside the localStorage budget.
+function downscaleFloorImage(img) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) throw new Error('empty image');
+  const scale = Math.min(1, FLOOR_MAX_PX / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * scale));
+  const h = Math.max(1, Math.round(ih * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, w, h);
+  // Throws if a remote image tainted the canvas (host without CORS headers).
+  let src = c.toDataURL('image/webp', 0.85);
+  if (src.length > 700000) src = c.toDataURL('image/jpeg', 0.82);
+  return src;
+}
+
+function floorThumbnail(img) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  drawCoverImage(g, img, 0, 0, 64, 64);
+  try { return c.toDataURL('image/webp', 0.8); } catch (e) { return ''; }
+}
+
+function saveFloorImage(src, name) {
+  try {
+    localStorage.setItem(FLOOR_KEY, JSON.stringify({ src, name }));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function installFloorImage(src, name, { persist = true, activate = true } = {}) {
+  state.floorSrc = src;
+  state.floorName = name;
+  if (activate) {
+    state.options.floor = 'custom';
+    saveOptions();
+  }
+
+  const saved = !persist || saveFloorImage(src, name);
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    // A newer upload or a remove may have replaced this one while decoding.
+    if (state.floorSrc !== src) return;
+    state.floorImage = img;
+    state.floorThumb = floorThumbnail(img);
+    if (state.options.floor === 'custom') {
+      buildBoard();
+      setFloorStatus(
+        saved
+          ? `${shortFloorName(name)} · one image per tile`
+          : 'Using this image for now — too large to save on this device.',
+        !saved
+      );
+    }
+    updateDesignUI();
+  };
+  img.onerror = () => setFloorStatus('Could not decode that image.', true);
+  img.src = src;
+}
+
+function loadFloorFile(file) {
+  if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) {
+    setFloorStatus('Pick an image file (PNG, JPG, WebP, GIF).', true);
+    return;
+  }
+  setFloorStatus('Reading image…');
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        installFloorImage(downscaleFloorImage(img), file.name || 'MY IMAGE');
+      } catch (e) {
+        setFloorStatus('That image could not be read.', true);
+      }
+    };
+    img.onerror = () => setFloorStatus('That file is not a readable image.', true);
+    img.src = reader.result;
+  };
+  reader.onerror = () => setFloorStatus('Could not read that file.', true);
+  reader.readAsDataURL(file);
+}
+
+function loadFloorUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) {
+    setFloorStatus('Paste an image URL first.', true);
+    return;
+  }
+  let url;
+  try {
+    url = new URL(value, window.location.href);
+  } catch (e) {
+    setFloorStatus('That is not a valid URL.', true);
+    return;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    setFloorStatus('Only http(s) image URLs are supported.', true);
+    return;
+  }
+  setFloorStatus('Loading image…');
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    let src;
+    try {
+      // Throws if the host served the image without CORS headers.
+      src = downscaleFloorImage(img);
+    } catch (e) {
+      setFloorStatus('That host blocks image access — download it and upload the file.', true);
+      return;
+    }
+    let name = 'URL IMAGE';
+    try {
+      name = decodeURIComponent(url.pathname.split('/').pop() || '') || name;
+    } catch (e) { /* keep the fallback name */ }
+    installFloorImage(src, name);
+  };
+  img.onerror = () => setFloorStatus('Could not load that URL (blocked or not an image).', true);
+  img.src = url.href;
+}
+
+function setFloorMode(mode) {
+  if (mode === 'custom' && !state.floorSrc) return;
+  if (state.options.floor === mode) return;
+  state.options.floor = mode;
+  saveOptions();
+  buildBoard();
+  updateDesignUI();
+  setFloorStatus(mode === 'custom'
+    ? `${shortFloorName(state.floorName)} · one image per tile`
+    : 'CHECKER · CLASSIC TILE FLOOR');
+  audio.click();
+}
+
+function removeFloorImage() {
+  state.floorSrc = '';
+  state.floorName = '';
+  state.floorImage = null;
+  state.floorThumb = '';
+  state.options.floor = 'checker';
+  try { localStorage.removeItem(FLOOR_KEY); } catch (e) { /* ignore */ }
+  saveOptions();
+  buildBoard();
+  updateDesignUI();
+  setFloorStatus('Custom floor removed.');
+  audio.click();
+}
+
+function initFloor() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(FLOOR_KEY) || 'null'); } catch (e) { saved = null; }
+  if (saved && typeof saved.src === 'string' && /^data:image\//.test(saved.src)) {
+    installFloorImage(saved.src, typeof saved.name === 'string' && saved.name ? saved.name : 'MY IMAGE', {
+      persist: false,
+      activate: state.options.floor === 'custom',
+    });
+    return;
+  }
+  if (state.options.floor === 'custom') {
+    state.options.floor = 'checker';
+    saveOptions();
   }
 }
 
@@ -1521,7 +1775,7 @@ function showScreen(name) {
 /* ═══════════════════════════════════════════════════════════════
    DESIGN LAB UI
    ═══════════════════════════════════════════════════════════════ */
-const designRefs = { built: false, snake: {}, fruit: {}, count: {}, map: {}, theme: {} };
+const designRefs = { built: false, snake: {}, fruit: {}, count: {}, map: {}, theme: {}, floor: {} };
 
 function makeDesignButton(className, value, label, onClick) {
   const b = document.createElement('button');
@@ -1589,6 +1843,15 @@ function ensureDesignUI() {
     themeOptionsEl.appendChild(b);
     designRefs.theme[key] = b;
   }
+
+  const checkerBtn = makeDesignButton('chip', 'checker', 'CHECKER', () => setFloorMode('checker'));
+  floorOptionsEl.appendChild(checkerBtn);
+  designRefs.floor.checker = checkerBtn;
+
+  const customBtn = makeDesignButton('chip chip-image', 'custom', 'MY IMAGE', () => setFloorMode('custom'));
+  customBtn.hidden = !state.floorSrc;
+  floorOptionsEl.appendChild(customBtn);
+  designRefs.floor.custom = customBtn;
 }
 
 function updateDesignUI() {
@@ -1599,11 +1862,29 @@ function updateDesignUI() {
   for (const [key, b] of Object.entries(designRefs.map)) b.classList.toggle('active', Number(key) === o.mapSize);
   for (const [key, b] of Object.entries(designRefs.theme)) b.classList.toggle('active', key === o.theme);
 
+  const hasCustomFloor = Boolean(state.floorSrc);
+  for (const [key, b] of Object.entries(designRefs.floor)) {
+    const usable = key !== 'custom' || hasCustomFloor;
+    b.classList.toggle('active', usable && key === o.floor);
+  }
+  if (designRefs.floor.custom) {
+    designRefs.floor.custom.hidden = !hasCustomFloor;
+    if (hasCustomFloor && state.floorThumb) {
+      designRefs.floor.custom.style.setProperty('--chip', `url("${state.floorThumb}") center/cover`);
+    }
+  }
+  if (floorRemoveBtn) floorRemoveBtn.hidden = !hasCustomFloor;
+
   snakeColorName.textContent = SNAKE_PALETTES[o.snake].name;
   fruitName.textContent = o.fruit === 'mixed' ? 'MIXED' : FRUIT_INFO[o.fruit].name;
   countName.textContent = String(o.fruitCount);
   if (mapName) mapName.textContent = `${o.mapSize} × ${o.mapSize}`;
   themeName.textContent = THEMES[o.theme].name;
+  if (floorNameEl) {
+    floorNameEl.textContent = o.floor === 'custom' && hasCustomFloor
+      ? shortFloorName(state.floorName)
+      : 'CHECKER';
+  }
 }
 
 function applyOptions() {
@@ -2534,11 +2815,14 @@ function update(dt) {
    ═══════════════════════════════════════════════════════════════ */
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
-  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  const tag = e.target && e.target.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (!typing && (k === ' ' || k.startsWith('arrow'))) e.preventDefault();
   if (e.repeat) return;
 
   if (screens.design.classList.contains('active')) {
-    if (k === 'escape' || k === 'enter') closeDesign();
+    // Let Enter submit a URL instead of closing the modal while typing.
+    if (k === 'escape' || (k === 'enter' && !typing)) closeDesign();
     return;
   }
 
@@ -2593,6 +2877,21 @@ $('menu-btn').addEventListener('click', () => toMenu());
 designBtn.addEventListener('click', () => openDesign('start'));
 designPauseBtn.addEventListener('click', () => openDesign('pause'));
 designDoneBtn.addEventListener('click', () => closeDesign());
+
+floorFileBtn.addEventListener('click', () => floorFileInput.click());
+floorFileInput.addEventListener('change', () => {
+  const file = floorFileInput.files && floorFileInput.files[0];
+  floorFileInput.value = '';
+  loadFloorFile(file);
+});
+floorUrlBtn.addEventListener('click', () => loadFloorUrl(floorUrlInput.value));
+floorUrlInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  e.stopPropagation();
+  loadFloorUrl(floorUrlInput.value);
+});
+floorRemoveBtn.addEventListener('click', () => removeFloorImage());
 
 function bindHold(el, down, up) {
   el.addEventListener('pointerdown', (e) => {
@@ -2669,6 +2968,7 @@ applyMapSize(state.options.mapSize);
 resetGame();
 updateShadowBounds();
 updateMapLabel();
+initFloor();
 ensureDesignUI();
 updateDesignUI();
 applyOptions();
