@@ -97,6 +97,11 @@
     </div>
   </div>
 
+  <button id="sound-btn" class="sound-btn" type="button" aria-pressed="false" aria-label="Toggle sound">
+    <span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="sound-label">SOUND</span>
+  </button>
+
   <div id="touch-controls">
     <button id="btn-left" class="touch-btn steer" type="button" aria-label="Turn left">‹</button>
     <button id="btn-boost" class="touch-btn boost" type="button" aria-label="Sprint">SPRINT</button>
@@ -213,10 +218,24 @@
         <div class="modal-eyebrow">TAKING A BREATHER</div>
         <h2 class="modal-title">PAUSED</h2>
         <p class="modal-copy">The fruit isn't going anywhere.</p>
+
+        <div class="pause-audio">
+          <div class="pause-audio-head">
+            <span>SOUND</span>
+            <b id="pause-sound-val">50%</b>
+          </div>
+          <div class="pause-audio-row">
+            <button class="mini-btn" id="pause-sound-btn" type="button">MUTE</button>
+            <input id="volume-range" class="volume-range" type="range" min="0" max="100" step="1" value="50" aria-label="Sound volume">
+          </div>
+        </div>
+
         <div class="modal-actions">
           <button class="btn primary" id="resume-btn" type="button">RESUME</button>
           <button class="btn ghost" id="restart-pause-btn" type="button">RESTART</button>
           <button class="btn ghost" id="design-pause-btn" type="button">DESIGN</button>
+          <button class="btn ghost" id="camera-pause-btn" type="button">CAMERA</button>
+          <button class="btn ghost" id="menu-pause-btn" type="button">MAIN MENU</button>
         </div>
         <div class="modal-foot">PRESS <kbd>P</kbd> TO RESUME</div>
       </div>
@@ -238,7 +257,13 @@
         <div class="result-grid">
           <div><label>LENGTH</label><b id="over-length">3</b></div>
           <div><label>FRUIT</label><b id="over-food">0</b></div>
+          <div><label>BEST CHAIN</label><b id="over-combo">x1</b></div>
           <div><label>BEST</label><b id="over-best">0</b></div>
+        </div>
+
+        <div class="share-row">
+          <button class="mini-btn share-btn" id="share-btn" type="button">SHARE RESULT</button>
+          <span class="share-status" id="share-status"></span>
         </div>
 
         <div class="modal-actions">

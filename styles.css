@@ -556,6 +556,44 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ── sound toggle ────────────────────────────────────────── */
+.sound-btn {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  /* Above the menu overlay so it is reachable on every screen. */
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  font-family: var(--font-display);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 var(--shadow);
+  cursor: pointer;
+  opacity: 0.86;
+  transition: transform 0.1s ease, opacity 0.15s ease, background 0.15s ease;
+}
+.sound-btn:hover { opacity: 1; transform: translateY(-1px); background: var(--paper); }
+.sound-btn:active { transform: translateY(1px); }
+.sound-btn:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+.sound-wave { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.sound-wave i { display: block; width: 3px; background: var(--green-dark); border-radius: 1px; }
+.sound-wave i:nth-child(1) { height: 5px; }
+.sound-wave i:nth-child(2) { height: 8px; }
+.sound-wave i:nth-child(3) { height: 11px; }
+.sound-btn.muted .sound-wave i { height: 2px; background: var(--red); }
+.sound-btn.muted .sound-label { color: var(--red-dark); }
+@media (hover: none) and (pointer: coarse) {
+  /* Clear the on-screen steering buttons while a run is live. */
+  body.playing .sound-btn { bottom: 104px; }
+}
+
 /* ── overlay ─────────────────────────────────────────────── */
 #overlay {
   position: absolute;
@@ -568,7 +606,8 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 26px 18px;
+  /* The bottom padding keeps cards clear of the floating sound chip. */
+  padding: 26px 18px 64px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.35s ease;
@@ -844,6 +883,40 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 }
 .modal-actions .btn { min-width: 196px; }
 #design-pause-btn { min-width: 120px; }
+#screen-pause .modal-actions .btn { min-width: 128px; }
+.pause-audio {
+  margin-top: 20px;
+  text-align: left;
+}
+.pause-audio-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+}
+.pause-audio-head b {
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--green-dark);
+}
+.pause-audio-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 7px;
+}
+.volume-range {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  accent-color: var(--green-dark);
+  cursor: pointer;
+}
 .modal-foot {
   margin-top: 18px;
   font-family: var(--font-ui);
@@ -1127,16 +1200,16 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 }
 .result-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   margin-top: 14px;
 }
-.result-grid > div { padding: 0 8px; }
+.result-grid > div { padding: 0 6px; }
 .result-grid > div + div { border-left: 2px dashed rgba(50, 76, 43, 0.2); }
 .result-grid label {
   display: block;
   font-family: var(--font-ui);
-  font-size: 15px;
-  letter-spacing: 0.12em;
+  font-size: 14px;
+  letter-spacing: 0.1em;
   color: var(--ink-soft);
   margin-bottom: 3px;
 }
@@ -1147,6 +1220,22 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.share-status {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.share-status.ok { color: var(--green-dark); }
+.share-status.error { color: var(--red); }
 
 /* ── countdown ───────────────────────────────────────────── */
 #countdown {
@@ -1300,6 +1389,8 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   #combo-badge { top: 64px; width: 106px; }
   .combo-top strong { font-size: 13px; }
   .start-meta { font-size: 12px; }
+  .result-grid { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
+  .result-grid > div:nth-child(odd) { border-left: 0; }
   .result-grid b { font-size: 11px; }
   .result-hero strong { font-size: 40px; }
 }

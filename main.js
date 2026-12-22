@@ -161,9 +161,18 @@ const startBest = $('start-best');
 const overScore = $('over-score');
 const overLength = $('over-length');
 const overFood = $('over-food');
+const overCombo = $('over-combo');
 const overBest = $('over-best');
 const overReason = $('over-reason');
 const recordBadge = $('record-badge');
+const shareBtn = $('share-btn');
+const shareStatus = $('share-status');
+const soundBtn = $('sound-btn');
+const pauseSoundBtn = $('pause-sound-btn');
+const pauseSoundVal = $('pause-sound-val');
+const volumeRange = $('volume-range');
+const cameraPauseBtn = $('camera-pause-btn');
+const menuPauseBtn = $('menu-pause-btn');
 
 /* ═══════════════════════════════════════════════════════════════
    SAVE / LOAD
@@ -194,6 +203,24 @@ function saveOptions() {
   try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(state.options)); } catch (e) { /* ignore */ }
 }
 
+// Sound is a device preference rather than a look, so it lives apart from the
+// Design Lab options (which are partly lobby-synced).
+const SETTINGS_KEY = 'classic-snake-3d-settings';
+const DEFAULT_SETTINGS = { muted: false, volume: 0.5 };
+function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const out = { ...DEFAULT_SETTINGS, ...saved };
+  out.muted = Boolean(out.muted);
+  out.volume = Number(out.volume);
+  if (!Number.isFinite(out.volume)) out.volume = DEFAULT_SETTINGS.volume;
+  out.volume = clamp(out.volume, 0, 1);
+  return out;
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+}
+
 /* ═══════════════════════════════════════════════════════════════
    AUDIO — chiptune sound
    ═══════════════════════════════════════════════════════════════ */
@@ -202,6 +229,7 @@ const audio = {
   master: null,
   musicGain: null,
   muted: false,
+  volume: 0.5,
   step: 0,
   nextNoteTime: 0,
   musicTimer: null,
@@ -216,7 +244,7 @@ const audio = {
     const ctx = new AC();
     this.ctx = ctx;
     const master = ctx.createGain();
-    master.gain.value = this.muted ? 0 : 0.5;
+    master.gain.value = this.muted ? 0 : this.volume;
     master.connect(ctx.destination);
     this.master = master;
     this.startMusic();
@@ -322,8 +350,15 @@ const audio = {
 
   setMuted(muted) {
     this.muted = muted;
-    if (this.master) {
-      this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.03);
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+    }
+  },
+
+  setVolume(volume) {
+    this.volume = clamp(Number(volume) || 0, 0, 1);
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
     }
   },
 };
@@ -345,6 +380,7 @@ const state = {
   bestBefore: 0,
   combo: 1,
   comboTimer: 0,
+  bestCombo: 1,
   eaten: 0,
   maxLen: START_LEN,
   stepTimer: 0,
@@ -367,7 +403,8 @@ const state = {
   cameraReady: false,
   time: 0,
   menuAngle: 0.6,
-  audioMuted: false,
+  settings: loadSettings(),
+  lastRecord: false,
   countdownHideTimer: null,
   designReturn: 'start',
   // Shared-fruit bookkeeping
@@ -1731,6 +1768,7 @@ function resetGame() {
   state.bestBefore = state.best;
   state.combo = 1;
   state.comboTimer = 0;
+  state.bestCombo = 1;
   state.eaten = 0;
   state.maxLen = START_LEN;
   state.stepTimer = 0;
@@ -1742,6 +1780,7 @@ function resetGame() {
   state.boostLocked = false;
   state.deathTimer = 0;
   state.deathReason = '';
+  state.lastRecord = false;
   state.shake = 0;
   state.countdown = 0;
   state.lastCount = 0;
@@ -2133,11 +2172,111 @@ function toggleCamera() {
   audio.click();
 }
 
+/* ── sound settings ─────────────────────────────────────── */
+function updateAudioUI() {
+  const muted = state.settings.muted || state.settings.volume === 0;
+  const percent = Math.round(state.settings.volume * 100);
+
+  if (soundBtn) {
+    soundBtn.classList.toggle('muted', muted);
+    soundBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    soundBtn.title = muted ? 'Sound off (M)' : `Sound ${percent}% (M)`;
+    const label = soundBtn.querySelector('.sound-label');
+    if (label) label.textContent = muted ? 'MUTED' : 'SOUND';
+  }
+  if (pauseSoundVal) pauseSoundVal.textContent = muted ? 'OFF' : percent + '%';
+  if (pauseSoundBtn) pauseSoundBtn.textContent = state.settings.muted ? 'UNMUTE' : 'MUTE';
+  // Never fight the user while they drag the slider.
+  if (volumeRange && document.activeElement !== volumeRange) {
+    volumeRange.value = String(percent);
+  }
+}
+
+function applyAudioSettings() {
+  audio.setMuted(state.settings.muted);
+  audio.setVolume(state.settings.volume);
+  updateAudioUI();
+}
+
 function toggleMute() {
-  state.audioMuted = !state.audioMuted;
+  state.settings.muted = !state.settings.muted;
+  if (!state.settings.muted && state.settings.volume === 0) state.settings.volume = 0.5;
+  saveSettings();
   audio.init();
-  audio.setMuted(state.audioMuted);
-  toast(state.audioMuted ? 'SOUND OFF' : 'SOUND ON');
+  applyAudioSettings();
+  toast(state.settings.muted ? 'SOUND OFF' : 'SOUND ON');
+}
+
+function setVolume(volume) {
+  state.settings.volume = clamp(Number(volume) || 0, 0, 1);
+  if (state.settings.volume > 0 && state.settings.muted) state.settings.muted = false;
+  saveSettings();
+  audio.init();
+  applyAudioSettings();
+}
+
+/* ── share the run ──────────────────────────────────────── */
+function runShareText() {
+  const lines = [
+    `SNAKE 3D — ${state.score.toLocaleString('en-US')} pts`,
+    `${state.snake.length} long · ${state.eaten} fruit · best chain x${state.bestCombo}`,
+  ];
+  if (state.lastRecord) lines.push('NEW PERSONAL BEST');
+  lines.push(location.origin + location.pathname);
+  return lines.join('\n');
+}
+
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* fall through to the legacy path */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function setShareStatus(message, kind = '') {
+  if (!shareStatus) return;
+  shareStatus.textContent = message;
+  shareStatus.classList.toggle('ok', kind === 'ok');
+  shareStatus.classList.toggle('error', kind === 'error');
+}
+
+async function shareRun() {
+  const text = runShareText();
+  audio.click();
+
+  // Native share sheets only make sense on touch devices; on desktop the
+  // Windows share dialog would swallow the click, so copy instead.
+  if (isCoarse && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: 'SNAKE 3D', text });
+      setShareStatus('SHARED!', 'ok');
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      // Fall through to the clipboard.
+    }
+  }
+
+  const copied = await copyToClipboard(text);
+  setShareStatus(copied ? 'COPIED TO CLIPBOARD' : 'COULD NOT COPY', copied ? 'ok' : 'error');
+  if (copied) toast('RESULT COPIED');
 }
 
 function die(reason) {
@@ -2171,12 +2310,16 @@ function finishDeath() {
     state.best = state.score;
     saveBest(state.best);
   }
+  state.lastRecord = record;
   overScore.textContent = state.score.toLocaleString('en-US');
   overLength.textContent = String(state.snake.length);
   overFood.textContent = String(state.eaten);
+  if (overCombo) overCombo.textContent = 'x' + state.bestCombo;
   overBest.textContent = state.best.toLocaleString('en-US');
   overReason.textContent = state.deathReason;
   recordBadge.classList.toggle('show', record);
+  setShareStatus('');
+  if (shareBtn) shareBtn.textContent = isCoarse && typeof navigator.share === 'function' ? 'SHARE RESULT' : 'COPY RESULT';
   startBest.textContent = padScore(state.best);
   updateHUD();
   showScreen('over');
@@ -2249,6 +2392,7 @@ function tick() {
     if (state.comboTimer > 0) state.combo = Math.min(9, state.combo + 1);
     else state.combo = 1;
     state.comboTimer = COMBO_WINDOW;
+    state.bestCombo = Math.max(state.bestCombo, state.combo);
 
     const points = 10 * state.combo;
     state.score += points;
@@ -2874,9 +3018,15 @@ $('resume-btn').addEventListener('click', () => togglePause());
 $('restart-pause-btn').addEventListener('click', () => startGame());
 $('restart-btn').addEventListener('click', () => startGame());
 $('menu-btn').addEventListener('click', () => toMenu());
+$('camera-pause-btn').addEventListener('click', () => toggleCamera());
+$('menu-pause-btn').addEventListener('click', () => toMenu());
 designBtn.addEventListener('click', () => openDesign('start'));
 designPauseBtn.addEventListener('click', () => openDesign('pause'));
 designDoneBtn.addEventListener('click', () => closeDesign());
+shareBtn.addEventListener('click', () => shareRun());
+soundBtn.addEventListener('click', () => toggleMute());
+pauseSoundBtn.addEventListener('click', () => toggleMute());
+volumeRange.addEventListener('input', () => setVolume(volumeRange.value / 100));
 
 floorFileBtn.addEventListener('click', () => floorFileInput.click());
 floorFileInput.addEventListener('change', () => {
@@ -2975,6 +3125,7 @@ applyOptions();
 startBest.textContent = padScore(state.best);
 bestEl.textContent = padScore(state.best);
 updateCamLabel();
+applyAudioSettings();
 showScreen('start');
 
 net.onLobby((lobby) => {
@@ -3030,6 +3181,7 @@ updateNetworkHUD();
 if (new URLSearchParams(location.search).has('debug')) {
   window.__snake = {
     state,
+    die,
     spawnFood: spawnFruit,
     spawnFruit,
     syncFruitCount,
