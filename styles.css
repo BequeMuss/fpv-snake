@@ -96,6 +96,45 @@ body {
   pointer-events: none;
 }
 
+/* Sprint streaks around the edges of the view. */
+#speed-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.18) 0deg 0.5deg,
+    transparent 0.5deg 6deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 32%, #000 76%);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 32%, #000 76%);
+}
+body.boosting #speed-lines { opacity: 0.5; }
+body.boosting #fx-vignette {
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    transparent 42%,
+    rgba(33, 52, 24, 0.2) 72%,
+    rgba(29, 46, 22, 0.48) 100%
+  );
+}
+
+/* Red edge warning when the head is one cell from the fence. */
+#danger-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+  box-shadow: inset 0 0 90px 16px rgba(217, 69, 61, 0.5);
+  background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(217, 69, 61, 0.32) 100%);
+}
+body.playing #danger-edge { opacity: var(--danger, 0); }
+
 /* ── HUD: top ────────────────────────────────────────────── */
 #hud-top {
   position: absolute;

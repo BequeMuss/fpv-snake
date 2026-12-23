@@ -396,6 +396,10 @@ const state = {
   deathReason: '',
   crashPos: new THREE.Vector3(),
   shake: 0,
+  fovKick: 0,
+  headPop: 0,
+  comboPulse: 0,
+  dangerLevel: -1,
   visualYaw: 0,
   prevVisualYaw: 0,
   roll: 0,
@@ -1782,6 +1786,10 @@ function resetGame() {
   state.deathReason = '';
   state.lastRecord = false;
   state.shake = 0;
+  state.fovKick = 0;
+  state.headPop = 0;
+  state.comboPulse = 0;
+  state.dangerLevel = -1;
   state.countdown = 0;
   state.lastCount = 0;
   resetFruits();
@@ -2033,9 +2041,26 @@ function updateHUD() {
   if (comboOn) {
     setText(comboNum, 'x' + state.combo, 'combo');
     comboFill.style.transform = `scaleX(${clamp(state.comboTimer / COMBO_WINDOW, 0, 1)})`;
+    comboBadge.style.transform = `translateY(0) scale(${(1 + state.comboPulse * 0.08).toFixed(3)})`;
+  } else {
+    comboBadge.style.transform = '';
+  }
+
+  // Edge warning when the head is a step or two from the fence.
+  let danger = 0;
+  const head = state.snake[0];
+  if (head && (state.mode === 'playing' || state.mode === 'countdown')) {
+    const edge = Math.min(head.x, head.z, GRID - 1 - head.x, GRID - 1 - head.z);
+    if (edge <= 0) danger = 1;
+    else if (edge === 1) danger = 0.5;
+  }
+  if (danger !== state.dangerLevel) {
+    state.dangerLevel = danger;
+    document.documentElement.style.setProperty('--danger', String(danger));
   }
 
   document.body.classList.toggle('playing', state.mode === 'playing');
+  document.body.classList.toggle('boosting', state.mode === 'playing' && state.boosting);
   document.body.classList.toggle('fpv', state.cameraMode === 'fpv');
 }
 
@@ -2290,12 +2315,28 @@ function die(reason) {
   state.boosting = false;
   state.boostHeld = false;
   state.shake = 0.45;
+  state.fovKick = -13;
+  state.headPop = 0;
+  state.comboPulse = 0;
 
   const head = state.snake[0];
   const hp = cellToWorld(head);
   state.crashPos = new THREE.Vector3(hp.x, 0.4, hp.z);
 
   spawnParticles(hp.x, 0.55, hp.z, 90, [0xd9453d, 0x7ecf5c, 0xf7f0dc, 0xffd66b], 5.4);
+  // Shatter a few body segments so the whole snake bursts, not just the head.
+  const burst = Math.min(state.snake.length - 1, 13);
+  for (let i = 1; i <= burst; i++) {
+    const cell = state.snake[i];
+    if (!cell) continue;
+    const cp = cellToWorld(cell);
+    const t = i / burst;
+    spawnParticles(
+      cp.x, 0.42, cp.z, 6,
+      [0x5aa84b, 0x7ecf5c, 0x39702f],
+      1.8 + (1 - t) * 2.2
+    );
+  }
   audio.death();
   flash('rgba(217,69,61,0.6)', 0.4);
   comboBadge.classList.remove('show');
@@ -2403,12 +2444,23 @@ function tick() {
 
     state.stepDuration = Math.max(MIN_STEP, BASE_STEP - state.eaten * 0.0015);
     state.stepTimer = Math.min(state.stepTimer, state.stepDuration);
-    state.shake = Math.max(state.shake, 0.06);
+    state.shake = Math.max(state.shake, 0.05 + state.combo * 0.012);
+    // A little camera punch and head squash so every bite lands.
+    state.fovKick = Math.min(11, state.fovKick + 1.8 + state.combo * 0.45);
+    state.headPop = 1;
+    state.comboPulse = 1;
 
     const px = foodPos.x + state.dir.x * 1.05;
     const pz = foodPos.z + state.dir.z * 1.05;
-    spawnParticles(px, 0.58, pz, 64, spark, 2.5);
-    flash('rgba(255,220,150,0.55)', 0.2);
+    spawnParticles(px, 0.58, pz, 44 + state.combo * 8, spark, 2.4 + state.combo * 0.14);
+    const spark3 = state.combo >= 7
+      ? ['rgba(255,255,255,0.8)', 0.36]
+      : state.combo >= 5
+        ? ['rgba(255,214,107,0.72)', 0.32]
+        : state.combo >= 3
+          ? ['rgba(224,138,60,0.66)', 0.27]
+          : ['rgba(255,220,150,0.55)', 0.2];
+    flash(spark3[0], spark3[1]);
     audio.eat(state.combo);
     scorePopup(points, state.combo);
 
@@ -2536,6 +2588,9 @@ function updateCamera(dt) {
     desiredPos.z += (Math.random() - 0.5) * state.shake;
   }
 
+  // Eat/death punch layered on top of the mode's resting FOV.
+  targetFov += state.fovKick;
+
   if (useLookAt) {
     lookMatrix.lookAt(desiredPos, lookTarget, UP);
     desiredQuat.setFromRotationMatrix(lookMatrix);
@@ -2575,10 +2630,11 @@ function updateSnakeVisuals() {
 
     const bobY = 0.265 + Math.sin(time * 7 - i * 0.5) * 0.012;
     const pulse = 1 + 0.018 * Math.sin(time * 8 - i * 0.4);
+    const pop = i === 0 ? 1 + state.headPop * 0.18 : 1;
 
     dummy.position.set(x, bobY, z);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(pulse);
+    dummy.scale.setScalar(pulse * pop);
     dummy.updateMatrix();
     bodyMesh.setMatrixAt(i, dummy.matrix);
   }
@@ -2595,6 +2651,7 @@ function updateSnakeVisuals() {
 
   headGroup.position.set(headWorld.x, 0.3 + Math.sin(time * 7) * 0.012, headWorld.z);
   headGroup.rotation.y = state.visualYaw;
+  headGroup.scale.setScalar(1 + state.headPop * 0.14);
 
   // blink
   const blinkPhase = time % 4.6;
@@ -2709,6 +2766,12 @@ function updateEnvironment(dt) {
   }
   state.shake *= Math.exp(-5.2 * dt);
   if (state.shake < 0.0005) state.shake = 0;
+  state.fovKick *= Math.exp(-6.5 * dt);
+  if (Math.abs(state.fovKick) < 0.01) state.fovKick = 0;
+  state.headPop *= Math.exp(-9 * dt);
+  if (state.headPop < 0.01) state.headPop = 0;
+  state.comboPulse *= Math.exp(-8 * dt);
+  if (state.comboPulse < 0.01) state.comboPulse = 0;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -2867,7 +2930,9 @@ function networkSnapshot(alive) {
    UPDATE
    ═══════════════════════════════════════════════════════════════ */
 function update(dt) {
-  state.time += dt;
+  // Brief slow-motion while the death camera takes over.
+  const visualDt = state.mode === 'dying' ? dt * 0.55 : dt;
+  state.time += visualDt;
 
   if (state.mode === 'countdown') {
     state.countdown -= dt;
@@ -2945,11 +3010,11 @@ function update(dt) {
 
   syncFruitSource();
   updateSnakeVisuals();
-  updateRemoteVisuals(dt);
-  updateFruitVisuals(dt);
-  updateEnvironment(dt);
-  updateParticles(dt);
-  updateCamera(dt);
+  updateRemoteVisuals(visualDt);
+  updateFruitVisuals(visualDt);
+  updateEnvironment(visualDt);
+  updateParticles(visualDt);
+  updateCamera(visualDt);
   updateHUD();
   drawMinimap();
 }
