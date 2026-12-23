@@ -198,6 +198,13 @@ const statTotalFruit = $('stat-fruit');
 const statStreak = $('stat-streak');
 const achievementGrid = $('achievement-grid');
 const achievementCount = $('ach-count');
+const dailyBtn = $('daily-btn');
+const dailyTitle = $('daily-title');
+const dailyInfo = $('daily-info');
+const dailyStreak = $('daily-streak');
+const overDaily = $('daily-result');
+const overFoot = $('over-foot');
+const restartBtn = $('restart-btn');
 
 /* ═══════════════════════════════════════════════════════════════
    SAVE / LOAD
@@ -239,6 +246,98 @@ function loadStats() {
 }
 function saveStats() {
   try { localStorage.setItem(STATS_KEY, JSON.stringify(state.stats)); } catch (e) { /* ignore */ }
+}
+
+/* ── daily seeded challenge ────────────────────────────── */
+const DAILY_KEY = 'classic-snake-3d-daily';
+const DAILY_RULES = { mapSize: 25, fruitCount: 3, fruit: 'mixed' };
+const DAILY_SALT = 'snake3d-daily-v1:';
+const DAILY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function localDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function previousDateKey(key) {
+  const m = DAILY_DATE_RE.exec(String(key || ''));
+  if (!m) return '';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() - 1);
+  return localDateKey(d);
+}
+
+function formatDailyDate(key) {
+  const m = DAILY_DATE_RE.exec(String(key || ''));
+  if (!m) return 'TODAY';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return 'TODAY';
+  const month = d.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+  return `${month} ${d.getDate()}`;
+}
+
+// FNV-1a string hash -> unsigned 32-bit seed for the day.
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Small deterministic PRNG (mulberry32) shared by every player on the same day.
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function defaultDaily() {
+  return {
+    date: '',
+    played: false,
+    finished: false,
+    lastFinishDate: '',
+    score: 0,
+    fruit: 0,
+    length: 0,
+    combo: 1,
+    streak: 0,
+    bestStreak: 0,
+    bestScore: 0,
+  };
+}
+
+function loadDaily() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(DAILY_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const out = defaultDaily();
+  if (typeof saved.date === 'string' && DAILY_DATE_RE.test(saved.date)) out.date = saved.date;
+  if (typeof saved.lastFinishDate === 'string' && DAILY_DATE_RE.test(saved.lastFinishDate)) {
+    out.lastFinishDate = saved.lastFinishDate;
+  }
+  out.played = Boolean(saved.played);
+  out.finished = Boolean(saved.finished);
+  for (const key of ['score', 'fruit', 'length', 'combo', 'streak', 'bestStreak', 'bestScore']) {
+    const n = Number(saved[key]);
+    if (Number.isFinite(n) && n >= 0) out[key] = Math.floor(n);
+  }
+  out.combo = Math.max(1, out.combo);
+  return out;
+}
+
+function saveDaily(d) {
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ }
 }
 
 const OPTIONS_KEY = 'classic-snake-3d-design';
@@ -489,6 +588,8 @@ const state = {
   appliedWorldRev: -1,
   eatenLocally: new Map(),
   pendingMapSize: null,
+  // Daily seeded challenge (solo, fixed rules, one attempt per local day)
+  daily: { active: false, date: '', prevOptions: null, prevPendingMap: null, rng: Math.random },
   // Custom floor image (decoded + data URL + label)
   floorImage: null,
   floorSrc: '',
@@ -1696,9 +1797,14 @@ const cellToWorld = (cell) => ({
 /* ═══════════════════════════════════════════════════════════════
    GAME SETUP / RESET
    ═══════════════════════════════════════════════════════════════ */
+// The daily challenge swaps in a seeded PRNG; everything else uses Math.random.
+function gameRandom() {
+  return state.daily.active && state.daily.rng ? state.daily.rng() : Math.random();
+}
+
 function pickFruitKind() {
   const f = state.options.fruit;
-  if (f === 'mixed') return FRUIT_KINDS[(Math.random() * FRUIT_KINDS.length) | 0];
+  if (f === 'mixed') return FRUIT_KINDS[(gameRandom() * FRUIT_KINDS.length) | 0];
   return FRUIT_INFO[f] ? f : 'apple';
 }
 
@@ -1708,7 +1814,7 @@ function pickFruitKind() {
 function fruitSyncActive() {
   // hasWorld is false against an older movement-only relay, so the client
   // keeps its own fruit instead of waiting for a board that never arrives.
-  return net.status === 'online' && net.hasWorld;
+  return !state.daily.active && net.status === 'online' && net.hasWorld;
 }
 
 function resolveFruitKind(kind) {
@@ -1779,15 +1885,15 @@ function pickFruitCell(first, occupied) {
   let fz = HALF - 3;
   let ok = false;
   for (let tries = 0; tries < 500; tries++) {
-    fx = (Math.random() * GRID) | 0;
-    fz = (Math.random() * GRID) | 0;
+    fx = (gameRandom() * GRID) | 0;
+    fz = (gameRandom() * GRID) | 0;
     const dist = Math.abs(fx - head.x) + Math.abs(fz - head.z);
     if (!occupied.has(fx * GRID + fz) && dist >= 5) { ok = true; break; }
   }
   if (!ok) {
     for (let tries = 0; tries < 300; tries++) {
-      fx = (Math.random() * GRID) | 0;
-      fz = (Math.random() * GRID) | 0;
+      fx = (gameRandom() * GRID) | 0;
+      fz = (gameRandom() * GRID) | 0;
       if (!occupied.has(fx * GRID + fz)) break;
     }
   }
@@ -2142,12 +2248,19 @@ function applyOptions() {
 }
 
 function onlineLobby() {
-  return net.status === 'online' && net.hasWorld;
+  return !state.daily.active && net.status === 'online' && net.hasWorld;
 }
 
 function setOption(key, value) {
   if (key === 'fruitCount' || key === 'mapSize') value = Number(value);
   if (state.options[key] === value) return;
+
+  // The daily challenge runs fixed rules so every player gets the same board.
+  if (state.daily.active && (key === 'mapSize' || key === 'fruitCount' || key === 'fruit')) {
+    updateDesignUI();
+    toast('DAILY RULES LOCKED FOR THIS RUN');
+    return;
+  }
 
   // Map size and fruit count are lobby-wide while connected, so ask the
   // relay and let its broadcast update every client (including this one).
@@ -2193,24 +2306,27 @@ function updateNetworkHUD() {
   if (!netStat) return;
   const status = net.status;
   const count = net.count();
-  const key = status + ':' + count;
+  const daily = state.daily.active;
+  const key = status + ':' + count + ':' + (daily ? 'daily' : 'normal');
   if (updateNetworkHUD._key === key) return;
   updateNetworkHUD._key = key;
 
   let hud = 'SOLO';
-  let start = 'SOLO RUN';
-  if (status === 'connecting') {
-    hud = '…';
-    start = 'WAKING SERVER…';
-  } else if (status === 'online') {
-    hud = count > 1 ? `${count} LIVE` : 'ONLINE';
-    start = count > 1 ? `${count} SNAKES LIVE` : 'ONLINE · INVITE A FRIEND';
-  } else if (status === 'offline') {
-    hud = 'RETRY';
-    start = 'SERVER OFFLINE — SOLO';
-  } else if (status === 'full') {
-    hud = 'FULL';
-    start = 'GARDEN FULL — SOLO';
+  let start = daily ? 'DAILY RUN' : 'SOLO RUN';
+  if (!daily) {
+    if (status === 'connecting') {
+      hud = '…';
+      start = 'WAKING SERVER…';
+    } else if (status === 'online') {
+      hud = count > 1 ? `${count} LIVE` : 'ONLINE';
+      start = count > 1 ? `${count} SNAKES LIVE` : 'ONLINE · INVITE A FRIEND';
+    } else if (status === 'offline') {
+      hud = 'RETRY';
+      start = 'SERVER OFFLINE — SOLO';
+    } else if (status === 'full') {
+      hud = 'FULL';
+      start = 'GARDEN FULL — SOLO';
+    }
   }
 
   netStat.dataset.state = status;
@@ -2243,6 +2359,16 @@ function updateLadder(force = false) {
   const now = performance.now();
   if (!force && now - lastLadderAt < LADDER_INTERVAL_MS) return;
   lastLadderAt = now;
+
+  if (state.daily.active) {
+    resetLadderTracking();
+    if (!ladderWrap.hidden) ladderWrap.hidden = true;
+    if (ladderSignature !== '') {
+      ladderSignature = '';
+      ladderList.replaceChildren();
+    }
+    return;
+  }
 
   if (!onlineLobby()) {
     resetLadderTracking();
@@ -2464,14 +2590,26 @@ function syncLobbySettings() {
   return true;
 }
 
-function startGame() {
+function startGame(fromDaily = false) {
+  if (state.daily.active && !fromDaily) {
+    toast(state.mode === 'gameover'
+      ? 'DAILY ATTEMPT USED — BACK TOMORROW'
+      : 'DAILY RUN IN PROGRESS — ONE ATTEMPT');
+    return;
+  }
   audio.init();
   audio.click();
   if (state.countdownHideTimer) {
     clearTimeout(state.countdownHideTimer);
     state.countdownHideTimer = null;
   }
-  if (!syncLobbySettings()) {
+  resetRunResultUI();
+  if (state.daily.active) {
+    // Daily runs are solo and always use the fixed rules; never let a lobby
+    // broadcast or a pending resize leak in.
+    state.pendingMapSize = null;
+    state.daily.rng = makeRng(hashSeed(DAILY_SALT + state.daily.date));
+  } else if (!syncLobbySettings()) {
     if (state.pendingMapSize && state.pendingMapSize !== GRID) {
       setGridSize(state.pendingMapSize);
     }
@@ -2489,12 +2627,116 @@ function startGame() {
   setCountdownText('3');
   audio.beep(false);
   updateLadder(true);
+  updateNetworkHUD();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+
+function resetRunResultUI() {
+  if (restartBtn) {
+    restartBtn.disabled = false;
+    restartBtn.textContent = 'PLAY AGAIN';
+  }
+  if (overFoot) overFoot.innerHTML = 'PRESS <kbd>ENTER</kbd> TO PLAY AGAIN';
+  if (overDaily) {
+    overDaily.hidden = true;
+    overDaily.textContent = '';
+  }
+}
+
+function updateDailyUI() {
+  if (!dailyBtn) return;
+  const today = localDateKey();
+  const yesterday = previousDateKey(today);
+  const d = loadDaily();
+  const playedToday = d.played && d.date === today;
+  const finishedToday = playedToday && d.finished;
+  // A streak stays live while the last finish was today or yesterday.
+  const streak = d.lastFinishDate === today || d.lastFinishDate === yesterday ? d.streak : 0;
+
+  let title = 'DAILY CHALLENGE';
+  let info = `${formatDailyDate(today)} · SAME SEED · 25×25 · 3 FRUIT`;
+  if (finishedToday) {
+    title = 'DAILY DONE';
+    info = `${d.score.toLocaleString('en-US')} PTS · ${d.fruit} FRUIT · BEST ${d.bestScore.toLocaleString('en-US')}`;
+  } else if (playedToday) {
+    title = 'ATTEMPT USED';
+    info = 'COME BACK TOMORROW FOR A NEW SEED';
+  }
+
+  if (dailyTitle) dailyTitle.textContent = title;
+  if (dailyInfo) dailyInfo.textContent = info;
+  dailyBtn.classList.toggle('done', playedToday);
+  if (dailyStreak) {
+    dailyStreak.hidden = streak < 1;
+    dailyStreak.textContent = streak >= 1 ? `STREAK ${streak}` : '';
+  }
+  const streakBit = streak >= 1 ? ` · ${streak} day streak` : '';
+  dailyBtn.setAttribute(
+    'aria-label',
+    `${title} — ${info}${streakBit}. One attempt per day on a 25 by 25 board with 3 fruit and the same seed for everyone.`
+  );
+}
+
+function startDaily() {
+  const today = localDateKey();
+  const d = loadDaily();
+  if (d.played && d.date === today) {
+    audio.click();
+    toast(d.finished ? 'DAILY DONE — BACK TOMORROW' : 'DAILY ATTEMPT USED — BACK TOMORROW');
+    return;
+  }
+  if (state.mode !== 'menu') return;
+  audio.init();
+  audio.click();
+  net.leave();
+
+  // Remember the saved layout so the daily rules never overwrite it.
+  state.daily.prevOptions = { ...state.options };
+  state.daily.prevPendingMap = state.pendingMapSize;
+  state.daily.active = true;
+  state.daily.date = today;
+  state.options.mapSize = DAILY_RULES.mapSize;
+  state.options.fruitCount = DAILY_RULES.fruitCount;
+  state.options.fruit = DAILY_RULES.fruit;
+  state.pendingMapSize = null;
+
+  // Mark the one attempt as used before the first step.
+  d.date = today;
+  d.played = true;
+  d.finished = false;
+  d.score = 0;
+  d.fruit = 0;
+  d.length = START_LEN;
+  d.combo = 1;
+  saveDaily(d);
+
+  if (GRID !== DAILY_RULES.mapSize) setGridSize(DAILY_RULES.mapSize);
+  updateDesignUI();
+  resetRunResultUI();
+  startGame(true);
+  updateDailyUI();
+  toast(`DAILY ${formatDailyDate(today)} · ONE ATTEMPT`);
 }
 
 function toMenu() {
   net.leave();
-  if (!syncLobbySettings()) {
+  const wasDaily = state.daily.active;
+  if (wasDaily) {
+    // Restore the player's own layout after a daily run (finished or abandoned).
+    if (state.daily.prevOptions) state.options = { ...state.daily.prevOptions };
+    const prevPending = state.daily.prevPendingMap;
+    state.daily.active = false;
+    state.daily.date = '';
+    state.daily.prevOptions = null;
+    state.daily.prevPendingMap = null;
+    state.daily.rng = Math.random;
+    state.mode = 'menu';
+    if (state.options.mapSize !== GRID) setGridSize(state.options.mapSize);
+    state.pendingMapSize = prevPending && prevPending !== GRID ? prevPending : null;
+    applyOptions();
+    updateDesignUI();
+    updateDailyUI();
+  } else if (!syncLobbySettings()) {
     if (state.pendingMapSize && state.pendingMapSize !== GRID) {
       setGridSize(state.pendingMapSize);
     }
@@ -2504,10 +2746,12 @@ function toMenu() {
   state.mode = 'menu';
   state.menuAngle = 0.6;
   countdownEl.classList.remove('active');
+  resetRunResultUI();
   showScreen('start');
   startBest.textContent = padScore(state.best);
   updateHUD();
   updateLadder(true);
+  updateDailyUI();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -2714,6 +2958,38 @@ function finishDeath() {
   if (record) haptic([22, 36, 22, 36, 80]);
   setShareStatus('');
   if (shareBtn) shareBtn.textContent = isCoarse && typeof navigator.share === 'function' ? 'SHARE RESULT' : 'COPY RESULT';
+  if (state.daily.active) {
+    const today = localDateKey();
+    const d = loadDaily();
+    const prev = d.lastFinishDate;
+    let streak = 1;
+    if (prev === previousDateKey(today)) streak = (Number(d.streak) || 0) + 1;
+    else if (prev === today) streak = Math.max(1, Number(d.streak) || 0);
+    d.date = today;
+    d.played = true;
+    d.finished = true;
+    d.score = state.score;
+    d.fruit = state.eaten;
+    d.length = state.snake.length;
+    d.combo = state.bestCombo;
+    d.streak = streak;
+    d.bestStreak = Math.max(Number(d.bestStreak) || 0, streak);
+    d.bestScore = Math.max(Number(d.bestScore) || 0, state.score);
+    d.lastFinishDate = today;
+    saveDaily(d);
+    if (overDaily) {
+      overDaily.textContent = `DAILY ${formatDailyDate(today)} · ${state.score.toLocaleString('en-US')} PTS · STREAK ${streak} DAY${streak === 1 ? '' : 'S'}`;
+      overDaily.hidden = false;
+    }
+    if (restartBtn) {
+      restartBtn.disabled = true;
+      restartBtn.textContent = 'DAILY DONE';
+    }
+    if (overFoot) overFoot.textContent = 'COME BACK TOMORROW FOR A NEW SEED';
+    updateDailyUI();
+  } else {
+    resetRunResultUI();
+  }
   startBest.textContent = padScore(state.best);
   updateHUD();
   updateLadder(true);
@@ -3023,6 +3299,14 @@ function updateSnakeVisuals() {
 }
 
 function updateRemoteVisuals(dt) {
+  if (state.daily.active) {
+    // Daily runs are strictly solo: never draw lobby snakes over the board.
+    remoteSnapshot = [];
+    remoteBodyMesh.count = 0;
+    remoteHeadMesh.count = 0;
+    remoteYaw.clear();
+    return;
+  }
   remoteSnapshot = net.sample(performance.now());
   const time = state.time;
   let segCursor = 0;
@@ -3358,10 +3642,12 @@ function update(dt) {
   netTimer += dt;
   if (netTimer >= 0.05) {
     netTimer = 0;
-    if (state.mode === 'playing' || state.mode === 'paused' || state.mode === 'countdown') {
-      net.publish(networkSnapshot(true));
-    } else if (state.mode === 'dying') {
-      net.publish(networkSnapshot(false));
+    if (!state.daily.active) {
+      if (state.mode === 'playing' || state.mode === 'paused' || state.mode === 'countdown') {
+        net.publish(networkSnapshot(true));
+      } else if (state.mode === 'dying') {
+        net.publish(networkSnapshot(false));
+      }
     }
   }
 
@@ -3434,15 +3720,18 @@ window.addEventListener('blur', () => { state.boostHeld = false; });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state.mode === 'playing') togglePause();
+  if (!document.hidden) updateDailyUI();
 });
+window.addEventListener('focus', () => updateDailyUI());
 
 $('start-btn').addEventListener('click', () => startGame());
 $('resume-btn').addEventListener('click', () => togglePause());
 $('restart-pause-btn').addEventListener('click', () => startGame());
-$('restart-btn').addEventListener('click', () => startGame());
+restartBtn.addEventListener('click', () => startGame());
 $('menu-btn').addEventListener('click', () => toMenu());
 $('camera-pause-btn').addEventListener('click', () => toggleCamera());
 $('menu-pause-btn').addEventListener('click', () => toMenu());
+if (dailyBtn) dailyBtn.addEventListener('click', () => startDaily());
 designBtn.addEventListener('click', () => openDesign('start'));
 designPauseBtn.addEventListener('click', () => openDesign('pause'));
 designDoneBtn.addEventListener('click', () => closeDesign());
@@ -3569,9 +3858,12 @@ bestEl.textContent = padScore(state.best);
 updateCamLabel();
 applyAudioSettings();
 showScreen('start');
+updateDailyUI();
 
 net.onLobby((lobby) => {
   if (net.status !== 'online') return;
+  // Daily runs ignore the shared lobby for their whole attempt.
+  if (state.daily.active) return;
   let changed = false;
   if (state.options.mapSize !== lobby.mapSize) {
     state.options.mapSize = lobby.mapSize;
@@ -3603,6 +3895,7 @@ net.onLobby((lobby) => {
 });
 
 net.onLobbyLocked(() => {
+  if (state.daily.active) return;
   toast('MAP LOCKED — RUN IN PROGRESS');
   updateDesignUI();
 });
@@ -3610,6 +3903,7 @@ net.onLobbyLocked(() => {
 net.onStatus((info) => {
   updateNetworkHUD();
   if (info.status !== 'online') updateLadder(true);
+  if (state.daily.active) return;
   if (info.status === 'online') {
     toast(info.count > 1 ? `MULTIPLAYER · ${info.count} SNAKES` : 'MULTIPLAYER ONLINE');
   } else if (info.status === 'offline') {
@@ -3633,6 +3927,14 @@ if (new URLSearchParams(location.search).has('debug')) {
     syncFruitCount,
     net,
     haptic,
+    startDaily,
+    daily: loadDaily,
+    DAILY_RULES,
+    localDateKey,
+    previousDateKey,
+    hashSeed,
+    makeRng,
+    gameRandom,
     get remoteSnapshot() { return remoteSnapshot; },
     get remoteRenderCount() {
       return { body: remoteBodyMesh.count, heads: remoteHeadMesh.count };

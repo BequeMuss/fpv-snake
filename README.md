@@ -97,6 +97,26 @@ Full deployment, CORS lock-down, and protocol details are in
 
 On touch devices: swipe left/right to steer, or use the on-screen buttons.
 
+## Daily Challenge
+
+Pick the **DAILY** card on the title screen for a seeded run everyone shares:
+every player gets the same 25 x 25 board, 3 mixed fruit, and the same fruit
+layout for that calendar day.
+
+- **One attempt per day.** Starting the run uses your attempt immediately;
+  leaving early still counts. The result card and the run-over screen show
+  your daily score, and play again is locked until tomorrow.
+- **Streaks.** Finish on consecutive days to build a streak. The card shows
+  the live streak once you have finished today or yesterday; missing a day
+  resets it on your next finish. Your best daily streak and best daily score
+  are kept too.
+- Daily runs are **solo only**: the relay's lobby ladder, shared fruit, and
+  settings broadcasts are ignored for the whole attempt, and the fixed rules
+  are locked in the Design Lab until you return to the main menu.
+- Your normal saved Design Lab layout comes back when you leave the daily run.
+  Daily progress lives in `localStorage` under `classic-snake-3d-daily`, keyed
+  by your local date.
+
 ## Design Lab
 
 Choose **DESIGN** on the title screen to customize the game. Changes apply instantly and are saved on the device.
@@ -119,7 +139,9 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 - Each fruit scores independently, so more fruit means more chances to chain.
 - Sprint drains the sprint meter; it recharges when released.
 - Hitting the garden fence or your own body ends the run.
-- Best score, lifetime stats, achievements, and design choices are saved in `localStorage`. Run stats are finalized when the run ends; achievement unlocks are announced with a toast.
+- The **Daily Challenge** uses a fixed 25 x 25 board and 3 mixed fruit, seeded
+  by the date, with one attempt per day.
+- Best score, lifetime stats, achievements, daily progress, and design choices are saved in `localStorage`. Run stats are finalized when the run ends; achievement unlocks are announced with a toast.
 
 ## Files
 

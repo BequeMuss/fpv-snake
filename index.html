@@ -165,6 +165,15 @@
           </button>
         </div>
 
+        <button class="daily-card" id="daily-btn" type="button">
+          <span class="daily-stamp" aria-hidden="true">DAILY</span>
+          <span class="daily-copy">
+            <strong id="daily-title">DAILY CHALLENGE</strong>
+            <span id="daily-info">SAME SEED · ONE ATTEMPT</span>
+          </span>
+          <span class="daily-streak" id="daily-streak" hidden></span>
+        </button>
+
         <div class="start-meta">
           BEST <b id="start-best">000000</b>
           <span class="dot"></span>
@@ -291,6 +300,7 @@
         <p class="reason" id="over-reason">You hit the garden fence!</p>
 
         <div class="record-badge" id="record-badge">★ NEW BEST ★</div>
+        <div class="daily-result" id="daily-result" hidden></div>
 
         <div class="result-hero">
           <label>FINAL SCORE</label>
@@ -313,7 +323,7 @@
           <button class="btn primary" id="restart-btn" type="button">PLAY AGAIN</button>
           <button class="btn ghost" id="menu-btn" type="button">MAIN MENU</button>
         </div>
-        <div class="modal-foot">PRESS <kbd>ENTER</kbd> TO PLAY AGAIN</div>
+        <div class="modal-foot" id="over-foot">PRESS <kbd>ENTER</kbd> TO PLAY AGAIN</div>
       </div>
     </section>
   </div>
