@@ -14,6 +14,18 @@ python -m http.server 8123
 
 Then open <http://127.0.0.1:8123/>.
 
+## Install as an app (PWA)
+
+When served over HTTPS (or localhost), the game registers `sw.js` and ships
+`manifest.webmanifest` with 192/512 icons, so Chrome, Edge, and Android can
+install it to the home screen and launch it standalone. The app shell, fonts,
+Three.js, and icons are cached on the first visit, so the solo game keeps
+working offline; multiplayer still needs the network.
+
+- HUD, touch controls, and menus respect phone safe-area insets.
+- On phones, light haptics fire on bites, deaths, new records, and achievement
+  unlocks. Turn them off in Design Lab -> **Haptics**.
+
 ## Multiplayer
 
 The game works solo with no server. To play with other snakes:
@@ -90,6 +102,7 @@ On touch devices: swipe left/right to steer, or use the on-screen buttons.
 Choose **DESIGN** on the title screen to customize the game. Changes apply instantly and are saved on the device.
 
 - **Online name** - shown to other snakes in the ladder and join/leave toasts (blank becomes `SNAKE`).
+- **Haptics** - vibration feedback on phones (on by default; saved per device).
 - **Lifetime stats** - best score, best length, best chain, runs finished, total fruit eaten, and record streak (consecutive runs that set a new personal best).
 - **Achievements** - eight unlockable badges: First Bite (eat 1 fruit), Fruit Feast (20 fruit in one run), Chain Master (x5 chain), Half Century (length 50), Big Board (length 10 on 45 x 45), High Roller (500 in one run), Orchard (100 fruit total), and Regular (finish 10 runs).
 - **Snake color** - Classic, Emerald, Royal, Grape, Lava, Candy, or Gold.
@@ -114,6 +127,7 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 - `styles.css` — pixel/retro UI styling and responsive layout
 - `main.js` — Three.js scene, gameplay, camera, audio, minimap, remote snakes
 - `multiplayer.js` — Socket.io connection, snapshot publish/apply, smoothing
-- `config.js` — Render server URL (empty = solo play)
-- `server/` — Express + Socket.io relay, Render deployment notes
+- `config.js` - Render server URL (empty = solo play)
+- `manifest.webmanifest`, `sw.js`, `icons/` - installable app metadata, offline cache, and icons
+- `server/` - Express + Socket.io relay, Render deployment notes
 - `vendor/` — locally vendored Three.js, addons, fonts and Socket.io client

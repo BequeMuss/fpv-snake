@@ -36,6 +36,11 @@
   --shadow: rgba(47, 67, 35, 0.28);
   --font-display: 'Press Start 2P', 'Courier New', monospace;
   --font-ui: 'VT323', 'Courier New', monospace;
+  /* Keep HUD clear of notches and home bars in installed / standalone mode. */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
 }
 
 * { box-sizing: border-box; }
@@ -50,6 +55,7 @@ html, body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
 }
 
 body {
@@ -138,9 +144,9 @@ body.playing #danger-edge { opacity: var(--danger, 0); }
 /* ── HUD: top ────────────────────────────────────────────── */
 #hud-top {
   position: absolute;
-  top: 20px;
-  left: 24px;
-  right: 24px;
+  top: calc(20px + var(--safe-t));
+  left: calc(24px + var(--safe-l));
+  right: calc(24px + var(--safe-r));
   z-index: 10;
   display: flex;
   align-items: flex-start;
@@ -249,8 +255,8 @@ body.playing #danger-edge { opacity: var(--danger, 0); }
 /* ── minimap ─────────────────────────────────────────────── */
 #minimap-wrap {
   position: absolute;
-  top: 103px;
-  right: 24px;
+  top: calc(103px + var(--safe-t));
+  right: calc(24px + var(--safe-r));
   z-index: 10;
   width: 188px;
   pointer-events: none;
@@ -391,8 +397,8 @@ body.playing #danger-edge { opacity: var(--danger, 0); }
 /* ── chain badge ─────────────────────────────────────────── */
 #combo-badge {
   position: absolute;
-  top: 116px;
-  left: 24px;
+  top: calc(116px + var(--safe-t));
+  left: calc(24px + var(--safe-l));
   z-index: 10;
   width: 132px;
   padding: 8px 11px 9px;
@@ -471,8 +477,8 @@ body.playing.fpv #reticle { opacity: 0.75; }
 /* ── HUD: bottom ─────────────────────────────────────────── */
 #hud-bottom {
   position: absolute;
-  left: 24px;
-  bottom: 22px;
+  left: calc(24px + var(--safe-l));
+  bottom: calc(22px + var(--safe-b));
   z-index: 10;
   width: 336px;
   padding: 12px 15px 11px;
@@ -559,12 +565,12 @@ kbd.wide { min-width: 44px; }
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 16px;
+  bottom: calc(16px + var(--safe-b));
   z-index: 9;
   display: none;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: 0 calc(18px + var(--safe-r)) 0 calc(18px + var(--safe-l));
   pointer-events: none;
   opacity: 1;
   transition: opacity 0.2s ease;
@@ -641,7 +647,7 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 #toast {
   position: absolute;
   left: 50%;
-  bottom: 132px;
+  bottom: calc(132px + var(--safe-b));
   z-index: 40;
   transform: translate(-50%, 8px);
   padding: 7px 14px;
@@ -663,8 +669,8 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 /* ── sound toggle ────────────────────────────────────────── */
 .sound-btn {
   position: absolute;
-  right: 18px;
-  bottom: 18px;
+  right: calc(18px + var(--safe-r));
+  bottom: calc(18px + var(--safe-b));
   /* Above the menu overlay so it is reachable on every screen. */
   z-index: 30;
   display: inline-flex;
@@ -695,7 +701,7 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 .sound-btn.muted .sound-label { color: var(--red-dark); }
 @media (hover: none) and (pointer: coarse) {
   /* Clear the on-screen steering buttons while a run is live. */
-  body.playing .sound-btn { bottom: 104px; }
+  body.playing .sound-btn { bottom: calc(104px + var(--safe-b)); }
 }
 
 /* ── overlay ─────────────────────────────────────────────── */
@@ -711,7 +717,7 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   display: grid;
   place-items: center;
   /* The bottom padding keeps cards clear of the floating sound chip. */
-  padding: 26px 18px 64px;
+  padding: calc(26px + var(--safe-t)) calc(18px + var(--safe-r)) calc(64px + var(--safe-b)) calc(18px + var(--safe-l));
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.35s ease;
@@ -1546,22 +1552,22 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 
 /* ── responsive ──────────────────────────────────────────── */
 @media (max-width: 1020px) {
-  #hud-top { top: 14px; left: 16px; right: 16px; }
+  #hud-top { top: calc(14px + var(--safe-t)); left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r)); }
   .brand-copy { display: none; }
   .brand { padding: 5px; }
   .brand-icon { width: 30px; height: 30px; }
   .telemetry { padding: 7px 12px 8px; gap: 12px; }
   .stat { min-width: 76px; }
   .stat strong { font-size: 11px; }
-  #minimap-wrap { top: 84px; right: 16px; width: 154px; }
+  #minimap-wrap { top: calc(84px + var(--safe-t)); right: calc(16px + var(--safe-r)); width: 154px; }
   #minimap { width: 138px; height: 138px; }
-  #combo-badge { top: 76px; left: 16px; width: 124px; }
-  #hud-bottom { left: 16px; bottom: 16px; width: 294px; }
+  #combo-badge { top: calc(76px + var(--safe-t)); left: calc(16px + var(--safe-l)); width: 124px; }
+  #hud-bottom { left: calc(16px + var(--safe-l)); bottom: calc(16px + var(--safe-b)); width: 294px; }
   .three-d { right: -32px; }
 }
 
 @media (max-width: 760px) {
-  .screen { padding: 16px 12px; }
+  .screen { padding: calc(16px + var(--safe-t)) calc(12px + var(--safe-r)) calc(16px + var(--safe-b)) calc(12px + var(--safe-l)); }
   .game-card { padding: 24px 20px 18px; }
   .eyebrow { margin-bottom: 15px; }
   .game-title { font-size: clamp(38px, 11vw, 58px); }
@@ -1587,14 +1593,14 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   .stat strong { font-size: 9px; }
   .stat:last-child { display: none; }
   .stat-sep { display: none; }
-  #minimap-wrap { width: 124px; top: 70px; }
+  #minimap-wrap { width: 124px; top: calc(70px + var(--safe-t)); }
   #minimap { width: 108px; height: 108px; }
   .panel-label { font-size: 13px; }
   .map-footer { font-size: 12px; }
   .map-footer .dot { display: none; }
   #hud-bottom { width: 222px; padding: 9px 11px; }
   .bar-head { font-size: 12px; }
-  #toast { bottom: 128px; }
+  #toast { bottom: calc(128px + var(--safe-b)); }
   #ladder-wrap { margin-top: 10px; }
   #ladder-list { padding: 4px 5px; }
   .ladder-row { gap: 4px; padding: 2px 1px; font-size: 12px; }
@@ -1606,8 +1612,8 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 
 /* touch controls must clear the lifted HUD panel (declared last so it wins) */
 @media (hover: none) and (pointer: coarse) {
-  #hud-bottom { bottom: 120px; }
-  #toast { bottom: 236px; }
+  #hud-bottom { bottom: calc(120px + var(--safe-b)); }
+  #toast { bottom: calc(236px + var(--safe-b)); }
 }
 
 @media (max-width: 560px) {
@@ -1616,7 +1622,7 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   .control-text span { display: none; }
   .control-text strong { font-size: 8px; }
   .game-card { padding: 20px 16px 16px; }
-  #combo-badge { top: 64px; width: 106px; }
+  #combo-badge { top: calc(64px + var(--safe-t)); width: 106px; }
   .combo-top strong { font-size: 13px; }
   .start-meta { font-size: 12px; }
   .result-grid { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }

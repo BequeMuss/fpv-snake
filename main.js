@@ -151,6 +151,7 @@ const designBtn = $('design-btn');
 const designPauseBtn = $('design-pause-btn');
 const designDoneBtn = $('design-done-btn');
 const snakeOptionsEl = $('snake-options');
+const hapticOptionsEl = $('haptic-options');
 const fruitOptionsEl = $('fruit-options');
 const countOptionsEl = $('count-options');
 const mapOptionsEl = $('map-options');
@@ -260,7 +261,7 @@ function saveOptions() {
 // Sound is a device preference rather than a look, so it lives apart from the
 // Design Lab options (which are partly lobby-synced).
 const SETTINGS_KEY = 'classic-snake-3d-settings';
-const DEFAULT_SETTINGS = { muted: false, volume: 0.5, name: '' };
+const DEFAULT_SETTINGS = { muted: false, volume: 0.5, name: '', haptics: true };
 const NAME_MAX = 12;
 function sanitizePlayerName(raw) {
   if (typeof raw !== 'string') return '';
@@ -279,6 +280,7 @@ function loadSettings() {
   if (!Number.isFinite(out.volume)) out.volume = DEFAULT_SETTINGS.volume;
   out.volume = clamp(out.volume, 0, 1);
   out.name = typeof out.name === 'string' ? sanitizePlayerName(out.name) : '';
+  out.haptics = out.haptics !== false;
   return out;
 }
 function saveSettings() {
@@ -1893,7 +1895,7 @@ function showScreen(name) {
 /* ═══════════════════════════════════════════════════════════════
    DESIGN LAB UI
    ═══════════════════════════════════════════════════════════════ */
-const designRefs = { built: false, snake: {}, fruit: {}, count: {}, map: {}, theme: {}, floor: {} };
+const designRefs = { built: false, snake: {}, fruit: {}, count: {}, map: {}, theme: {}, floor: {}, haptic: {} };
 
 function makeDesignButton(className, value, label, onClick) {
   const b = document.createElement('button');
@@ -1970,6 +1972,14 @@ function ensureDesignUI() {
   customBtn.hidden = !state.floorSrc;
   floorOptionsEl.appendChild(customBtn);
   designRefs.floor.custom = customBtn;
+
+  if (hapticOptionsEl) {
+    for (const [key, label] of [['on', 'ON'], ['off', 'OFF']]) {
+      const b = makeDesignButton('seg', key, label, () => setHaptics(key === 'on'));
+      hapticOptionsEl.appendChild(b);
+      designRefs.haptic[key] = b;
+    }
+  }
 }
 
 function updateDesignUI() {
@@ -1979,6 +1989,9 @@ function updateDesignUI() {
   for (const [key, b] of Object.entries(designRefs.count)) b.classList.toggle('active', Number(key) === o.fruitCount);
   for (const [key, b] of Object.entries(designRefs.map)) b.classList.toggle('active', Number(key) === o.mapSize);
   for (const [key, b] of Object.entries(designRefs.theme)) b.classList.toggle('active', key === o.theme);
+  for (const [key, b] of Object.entries(designRefs.haptic)) {
+    b.classList.toggle('active', (key === 'on') === Boolean(state.settings.haptics));
+  }
 
   const hasCustomFloor = Boolean(state.floorSrc);
   for (const [key, b] of Object.entries(designRefs.floor)) {
@@ -2095,6 +2108,7 @@ function checkAchievements(live = false) {
   saveStats();
   updateStatsUI();
   audio.achievement();
+  haptic([18, 30, 18]);
   if (fresh.length === 1) toast(`★ ${fresh[0].name} UNLOCKED`);
   else toast(`★ ${fresh.length} ACHIEVEMENTS UNLOCKED`);
   return fresh;
@@ -2561,6 +2575,21 @@ function setVolume(volume) {
   applyAudioSettings();
 }
 
+/* ── haptics (mobile vibration) ────────────────────────── */
+function haptic(pattern) {
+  if (!state.settings.haptics) return;
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try { navigator.vibrate(pattern); } catch (e) { /* ignore */ }
+}
+
+function setHaptics(on) {
+  state.settings.haptics = Boolean(on);
+  saveSettings();
+  updateDesignUI();
+  audio.click();
+  if (state.settings.haptics) haptic(12);
+}
+
 /* ── share the run ──────────────────────────────────────── */
 function runShareText() {
   const lines = [
@@ -2659,6 +2688,7 @@ function die(reason) {
     );
   }
   audio.death();
+  haptic([70, 45, 130]);
   flash('rgba(217,69,61,0.6)', 0.4);
   comboBadge.classList.remove('show');
   state.menuAngle = 0.6;
@@ -2681,6 +2711,7 @@ function finishDeath() {
   overReason.textContent = state.deathReason;
   recordBadge.classList.toggle('show', record);
   recordRunStats(record);
+  if (record) haptic([22, 36, 22, 36, 80]);
   setShareStatus('');
   if (shareBtn) shareBtn.textContent = isCoarse && typeof navigator.share === 'function' ? 'SHARE RESULT' : 'COPY RESULT';
   startBest.textContent = padScore(state.best);
@@ -2785,6 +2816,7 @@ function tick() {
           : ['rgba(255,220,150,0.55)', 0.2];
     flash(spark3[0], spark3[1]);
     audio.eat(state.combo);
+    haptic(state.combo >= 5 ? [10, 22, 14] : 12);
     scorePopup(points, state.combo);
 
     if (fruitSyncActive() && Number.isFinite(eatenFruit.id)) {
@@ -3600,10 +3632,17 @@ if (new URLSearchParams(location.search).has('debug')) {
     spawnFruit,
     syncFruitCount,
     net,
+    haptic,
     get remoteSnapshot() { return remoteSnapshot; },
     get remoteRenderCount() {
       return { body: remoteBodyMesh.count, heads: remoteHeadMesh.count };
     },
   };
+}
+
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is optional */ });
+  });
 }
 requestAnimationFrame(animate);
