@@ -6,6 +6,24 @@ snakes. Each browser keeps its own 0-ping local snake and publishes a snapshot
 group. The relay does own the shared fruit and the lobby-wide map settings, so
 every player races for the same fruit on the same board.
 
+## Rooms and invite links
+
+Every socket joins one room at handshake time via `auth.room` (or the
+`?room=CODE` query fallback). Codes are sanitized to uppercase A-Z / 0-9, 2-8
+characters; anything missing or invalid falls back to the public room `MAIN`.
+
+- Each room owns its own `players`, `fruits`, `nextFruitId`, `lobby`, and
+  `worldRev`, and broadcasts on its own `room:CODE` Socket.IO channel.
+- Capacity is 16 active players per room (`MAX_PLAYERS`). Players are added on
+  their first `state` snapshot, so title-screen lurkers do not take a slot.
+- `MAX_ROOMS = 200` live invite rooms; when full, the oldest empty rooms are
+  pruned first. If there is still no headroom, a new invite code falls back to
+  `MAIN` rather than failing.
+- Empty invite rooms are kept for `ROOM_TTL_MS` (5 minutes) so a friend can
+  reconnect, then deleted. `MAIN` is created on boot and never pruned.
+- `welcome` includes `room: CODE`, and every broadcast `state` carries a
+  `room` field so clients can tell a room-aware relay from an older one.
+
 ## Run locally
 
 ```powershell
@@ -18,7 +36,10 @@ The relay listens on <http://localhost:3000>. If the client is served from
 `localhost` and `config.js` has no `serverUrl`, it connects to that port
 automatically.
 
-Health check: <http://localhost:3000/health>
+Health check: <http://localhost:3000/health> returns
+`{ ok, players, rooms, lobby, fruits, uptime }`, where `players` is the total
+across rooms, `rooms` is the live room count, and `lobby` / `fruits` describe
+the public `MAIN` room.
 
 ## Deploy to Render
 
@@ -66,18 +87,26 @@ authentication — do not treat it as anti-cheat.
 
 | Event | Direction | Payload |
 | --- | --- | --- |
+| handshake | client → server | `auth.room` (invite code, empty / `MAIN` = public lobby) |
+| `welcome` | server → client | `{ id, room, grid, lobby, snapshotMs, players }` |
 | `state` | client → server | `{ snake, dir, score, name?, boosting, palette, stepDuration, alive }` |
-| `state` | server → client | `{ players: { [socketId]: { name, snake, dir, score, boosting, palette, stepDuration, alive } }, fruits, lobby, rev }` |
+| `state` | server → client | `{ room, players: { [socketId]: { name, snake, dir, score, boosting, palette, stepDuration, alive } }, fruits, lobby, rev }` |
 | `lobby` | client → server | `{ mapSize?, fruitCount? }` |
 | `lobby` | server → client | `{ mapSize, fruitCount }` |
 | `lobby-locked` | server → client | `{ lobby }` when a map resize is refused because a run is in progress |
-| `eat` | client → server | `{ fruitId }` — the relay removes that fruit for everyone and spawns a new one |
-| `leave` | client → server | removes the snake immediately (title screen / game over) |
+| `eat` | client → server | `{ fruitId }` — the relay removes that fruit for everyone in the room and spawns a new one |
+| `leave` | client → server | removes the snake from its room immediately (title screen / game over) |
+
+`lobby`, `lobby-locked`, `eat`, `leave`, and `state` broadcasts are all scoped
+to the sender's room, so the public lobby and every invite room have completely
+separate boards and ladders. New players start on evenly spread spawn lanes;
+clients without a room-aware relay ignore the room bar and keep the public
+lobby.
 
 The relay is authoritative for the shared fruit and for the lobby's map size
 and fruit count. It clamps every cell to the current map size, caps each body
 at 96 segments, ignores message floods, and removes players that stop updating
-for 12 seconds.
+for 12 seconds. `state` snapshots also report their `room` code.
 
 `fruits` is a list of `{ id, x, z, kind }`. The relay removes a fruit when a
 client reports it with `eat` (after a small proximity sanity check against that

@@ -62,6 +62,24 @@ exposes the debug object.
 Full deployment, CORS lock-down, and protocol details are in
 [`server/README.md`](server/README.md).
 
+### Private invite rooms
+
+By default everyone joins the public lobby (`MAIN`). To play only with
+friends, use the room bar under the title-screen actions:
+
+- **CREATE + INVITE** (public lobby) opens a fresh private room, switches you
+  into it, and copies its invite link (`?room=CODE`) to the clipboard.
+- **INVITE LINK** (inside a private room) copies that room's link again.
+- Anyone opening the link joins that room and sees only its players, shared
+  fruit, map/fruit settings, and ladder. The room code is shown on the bar and
+  kept in the address bar.
+- **LEAVE ROOM** returns you to the public lobby and removes `room` from the
+  address.
+
+Invite links keep other query parameters (such as `?server=` for testing).
+Old relays that do not know about rooms simply hide the room bar and keep the
+public lobby working.
+
 ### How it works
 
 - Each browser simulates its own snake locally, so steering has zero added
@@ -78,8 +96,11 @@ Full deployment, CORS lock-down, and protocol details are in
   every snake in the lobby races for the same fruit. Eating a fruit removes it
   for everyone and the relay drops a fresh one.
 - The **map size** and **fruit count** are lobby-wide settings. Change them
-  from the Design Lab and every connected client follows; the map can only be
-  resized while nobody is mid-run.
+  from the Design Lab and every connected client in your room follows; the map
+  can only be resized while nobody is mid-run.
+- Each invite room has its own players, shared fruit, lobby settings, and
+  ladder; the public `MAIN` room is always available and invite rooms are
+  cleaned up a few minutes after they empty.
 - If the relay is asleep or unreachable, the game keeps running solo with a
   private board and fruit, and the client retries in the background.
 

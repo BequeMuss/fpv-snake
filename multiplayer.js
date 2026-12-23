@@ -12,6 +12,9 @@ const FRUIT_KINDS = new Set(['apple', 'orange', 'banana', 'berry', 'melon', 'che
 const MAX_FRUITS = 5;
 const NAME_MAX = 12;
 const DEFAULT_NAME = 'SNAKE';
+const ROOM_MAX = 8;
+const ROOM_CODE_RE = /^[A-Z0-9]{2,8}$/;
+const DEFAULT_ROOM = 'MAIN';
 
 function sanitizeName(raw) {
   if (typeof raw !== 'string') return '';
@@ -22,10 +25,27 @@ function sanitizeName(raw) {
     .slice(0, NAME_MAX);
 }
 
+function normalizeRoomCode(raw) {
+  if (typeof raw !== 'string') return '';
+  const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_MAX);
+  return ROOM_CODE_RE.test(code) ? code : '';
+}
+
+function readRequestedRoom() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('room');
+    const code = normalizeRoomCode(raw || '');
+    return code === DEFAULT_ROOM ? '' : code;
+  } catch (e) {
+    return '';
+  }
+}
+
 const remotes = new Map();
 const listeners = new Set();
 const lobbyListeners = new Set();
 const lobbyLockedListeners = new Set();
+const roomListeners = new Set();
 
 let socket = null;
 let initialized = false;
@@ -36,6 +56,11 @@ let status = 'solo';
 let lastStatus = '';
 let lastCount = -1;
 let serverFull = false;
+// '' = public room, otherwise an invite code from ?room=CODE
+let requestedRoom = readRequestedRoom();
+let roomCode = '';
+// null until the relay's welcome tells us whether it knows about rooms
+let roomSupported = null;
 
 // The relay owns these. Every browser in the lobby reads the same values, so
 // fruit positions and the board size can never drift between players.
@@ -113,6 +138,19 @@ function statusInfo() {
     enabled,
     serverUrl,
   };
+}
+
+function roomInfo() {
+  if (roomSupported === false) return { code: '', custom: false, supported: false };
+  const code = roomSupported === true
+    ? (roomCode || DEFAULT_ROOM)
+    : (requestedRoom || DEFAULT_ROOM);
+  return { code, custom: code !== DEFAULT_ROOM, supported: roomSupported };
+}
+
+function emitRoom() {
+  const info = roomInfo();
+  for (const fn of roomListeners) fn(info);
 }
 
 function emitStatus(force = false) {
@@ -293,6 +331,8 @@ function connect() {
 
   try {
     socket = window.io(serverUrl, {
+      auth: { room: requestedRoom || '' },
+      forceNew: true,
       transports: ['websocket', 'polling'],
       timeout: 30000,
       reconnection: true,
@@ -320,7 +360,18 @@ function connect() {
   socket.on('welcome', (info) => {
     if (!info || typeof info !== 'object') return;
     if (typeof info.id === 'string') selfId = info.id;
+    const code = normalizeRoomCode(typeof info.room === 'string' ? info.room : '');
+    if (code) {
+      roomSupported = true;
+      roomCode = code;
+      requestedRoom = code === DEFAULT_ROOM ? '' : code;
+    } else {
+      // Movement-only / older relay: no rooms yet, keep the public lobby.
+      roomSupported = false;
+      roomCode = '';
+    }
     if (info.lobby) sanitizeLobby(info.lobby);
+    emitRoom();
   });
 
   socket.on('state', (payload) => {
@@ -394,6 +445,7 @@ export const net = {
   get lobby() { return lobbyInfo(); },
   get fruits() { return fruits; },
   get worldRev() { return worldRev; },
+  get room() { return roomInfo(); },
   // Whether the relay is publishing the shared fruit board.
   get hasWorld() { return worldSync; },
 
@@ -416,6 +468,12 @@ export const net = {
     return () => listeners.delete(fn);
   },
 
+  onRoom(fn) {
+    roomListeners.add(fn);
+    fn(roomInfo());
+    return () => roomListeners.delete(fn);
+  },
+
   onLobby(fn) {
     lobbyListeners.add(fn);
     if (lobbySeen) fn(lobbyInfo());
@@ -425,6 +483,41 @@ export const net = {
   onLobbyLocked(fn) {
     lobbyLockedListeners.add(fn);
     return () => lobbyLockedListeners.delete(fn);
+  },
+
+  // Move this client into another relay room without reloading the page.
+  // '' (or MAIN) returns to the public lobby. The handshake carries the new
+  // room code, so the relay starts sending that room's world from scratch.
+  joinRoom(rawCode) {
+    const code = normalizeRoomCode(String(rawCode || ''));
+    const next = code === DEFAULT_ROOM ? '' : code;
+    if (next === requestedRoom && socket && socket.connected && status === 'online') return;
+
+    if (socket) {
+      socket.removeAllListeners();
+      socket.disconnect();
+      socket = null;
+    }
+
+    requestedRoom = next;
+    roomCode = '';
+    roomSupported = null;
+    selfId = null;
+    serverFull = false;
+    remotes.clear();
+    fruits = [];
+    worldRev++;
+    lobbySeen = false;
+    worldSync = false;
+
+    if (!enabled || typeof window.io !== 'function') {
+      setStatus('solo');
+      emitRoom();
+      return;
+    }
+    setStatus('connecting');
+    emitRoom();
+    connect();
   },
 
   // Ask the relay to change a lobby-wide setting (map size / fruit count).

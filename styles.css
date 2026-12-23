@@ -1004,6 +1004,42 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
 .daily-card.done .daily-stamp { background: var(--ink-soft); border-color: var(--ink); box-shadow: none; transform: none; }
 .daily-card.done:hover { opacity: 1; }
 
+/* ── invite / private room bar ───────────────────────────── */
+.room-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 100%);
+  margin: 10px auto 0;
+  padding: 7px 8px 7px 11px;
+  text-align: left;
+  background: rgba(247, 240, 220, 0.72);
+  border: 2px dashed rgba(50, 76, 43, 0.3);
+  border-radius: 4px;
+}
+.room-bar[hidden] { display: none; }
+.room-tag {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 7px;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+.room-code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--green-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-bar .mini-btn { flex: none; padding: 6px 9px; }
+.room-bar .mini-btn:hover { background: var(--paper); }
+
 .start-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1681,6 +1717,8 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   .daily-copy strong { font-size: 8px; }
   .daily-copy span { font-size: 13px; }
   .daily-streak { padding: 5px 6px; font-size: 6px; }
+  .room-bar { margin-top: 8px; padding: 6px 7px 6px 9px; gap: 6px; }
+  .room-bar .mini-btn { padding: 5px 7px; }
   .start-meta { display: block; margin-top: 14px; font-size: 13px; line-height: 1.55; }
   .start-meta .dot { display: none; }
   .modal { padding: 26px 20px 20px; }
@@ -1729,6 +1767,7 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   .daily-copy strong { font-size: 8px; }
   .daily-copy span { font-size: 12px; white-space: normal; overflow: visible; }
   .daily-streak { padding: 5px 5px; }
+  .room-code { font-size: 8px; }
   .result-grid { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
   .result-grid > div:nth-child(odd) { border-left: 0; }
   .result-grid b { font-size: 11px; }

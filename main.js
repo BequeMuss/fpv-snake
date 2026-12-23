@@ -205,6 +205,10 @@ const dailyStreak = $('daily-streak');
 const overDaily = $('daily-result');
 const overFoot = $('over-foot');
 const restartBtn = $('restart-btn');
+const roomBar = $('room-bar');
+const roomCodeEl = $('room-code');
+const inviteBtn = $('invite-btn');
+const roomLeaveBtn = $('room-leave-btn');
 
 /* ═══════════════════════════════════════════════════════════════
    SAVE / LOAD
@@ -2898,6 +2902,120 @@ async function shareRun() {
   if (copied) toast('RESULT COPIED');
 }
 
+/* ── invite links & private rooms ───────────────────────── */
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // avoids 0/O and 1/I
+const ROOM_CODE_LENGTH = 5;
+
+function makeRoomCode() {
+  let out = '';
+  try {
+    if (window.crypto && window.crypto.getRandomValues) {
+      const buf = new Uint32Array(ROOM_CODE_LENGTH);
+      window.crypto.getRandomValues(buf);
+      for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+        out += ROOM_ALPHABET[buf[i] % ROOM_ALPHABET.length];
+      }
+    }
+  } catch (e) {
+    out = '';
+  }
+  if (out.length !== ROOM_CODE_LENGTH) {
+    out = '';
+    for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+      out += ROOM_ALPHABET[(Math.random() * ROOM_ALPHABET.length) | 0];
+    }
+  }
+  return out;
+}
+
+function roomInviteUrl(code) {
+  const url = new URL(window.location.href);
+  if (code && code !== 'MAIN') url.searchParams.set('room', code);
+  else url.searchParams.delete('room');
+  url.hash = '';
+  return url.toString();
+}
+
+function applyRoomToUrl(code) {
+  try {
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('room');
+    if (code && code !== 'MAIN') {
+      if (current !== code) {
+        url.searchParams.set('room', code);
+        window.history.replaceState(null, '', url.toString());
+      }
+    } else if (current !== null) {
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function updateRoomUI() {
+  if (!roomBar) return;
+  const info = net.room;
+  // The bar only makes sense with a relay that understands rooms; older
+  // relays stay in the public lobby and keep the title card unchanged.
+  const show = net.enabled && info.supported !== false;
+  roomBar.hidden = !show;
+  if (!show) return;
+  const code = info.code || 'MAIN';
+  const isPublic = code === 'MAIN';
+  roomBar.dataset.room = code;
+  if (roomCodeEl) roomCodeEl.textContent = isPublic ? 'PUBLIC' : code;
+  if (inviteBtn) {
+    inviteBtn.textContent = isPublic ? 'CREATE + INVITE' : 'INVITE LINK';
+    inviteBtn.setAttribute('aria-label', isPublic
+      ? 'Create a private room and copy its invite link'
+      : `Copy the invite link for room ${code}`);
+  }
+  if (roomLeaveBtn) roomLeaveBtn.hidden = isPublic;
+}
+
+let suppressOnlineToast = false;
+let suppressOnlineToastTimer = null;
+function holdOnlineToast() {
+  suppressOnlineToast = true;
+  clearTimeout(suppressOnlineToastTimer);
+  suppressOnlineToastTimer = setTimeout(() => { suppressOnlineToast = false; }, 8000);
+}
+
+async function inviteFriends() {
+  if (!net.enabled) return;
+  audio.init();
+  audio.click();
+  const info = net.room;
+  if (info.supported === false) {
+    toast('RELAY UPDATE NEEDED FOR INVITE LINKS');
+    return;
+  }
+  const isPublic = !info.custom;
+  // From the public lobby, invite first creates a private room so friends
+  // land together without strangers; inside a room it just copies the link.
+  const code = isPublic ? makeRoomCode() : info.code;
+  if (isPublic) {
+    holdOnlineToast();
+    net.joinRoom(code);
+  }
+  updateRoomUI();
+  const copied = await copyToClipboard(roomInviteUrl(code));
+  if (copied) {
+    toast(isPublic ? `PRIVATE ROOM ${code} · INVITE LINK COPIED` : `INVITE LINK COPIED · ROOM ${code}`);
+  } else {
+    toast(isPublic ? `PRIVATE ROOM ${code} · LINK IN ADDRESS BAR` : `ROOM ${code} · COULD NOT COPY LINK`);
+  }
+}
+
+function leavePrivateRoom() {
+  if (!net.enabled) return;
+  audio.click();
+  holdOnlineToast();
+  net.joinRoom('');
+  updateRoomUI();
+  toast('PUBLIC LOBBY');
+}
+
 function die(reason) {
   if (state.mode !== 'playing') return;
   state.mode = 'dying';
@@ -3732,6 +3850,8 @@ $('menu-btn').addEventListener('click', () => toMenu());
 $('camera-pause-btn').addEventListener('click', () => toggleCamera());
 $('menu-pause-btn').addEventListener('click', () => toMenu());
 if (dailyBtn) dailyBtn.addEventListener('click', () => startDaily());
+if (inviteBtn) inviteBtn.addEventListener('click', () => inviteFriends());
+if (roomLeaveBtn) roomLeaveBtn.addEventListener('click', () => leavePrivateRoom());
 designBtn.addEventListener('click', () => openDesign('start'));
 designPauseBtn.addEventListener('click', () => openDesign('pause'));
 designDoneBtn.addEventListener('click', () => closeDesign());
@@ -3905,6 +4025,9 @@ net.onStatus((info) => {
   if (info.status !== 'online') updateLadder(true);
   if (state.daily.active) return;
   if (info.status === 'online') {
+    // A room switch just showed its own confirmation toast; keep online
+    // count announcements quiet for a moment so they don't replace it.
+    if (suppressOnlineToast) return;
     toast(info.count > 1 ? `MULTIPLAYER · ${info.count} SNAKES` : 'MULTIPLAYER ONLINE');
   } else if (info.status === 'offline') {
     toast('SERVER OFFLINE — SOLO RUN');
@@ -3912,8 +4035,15 @@ net.onStatus((info) => {
     toast('GARDEN FULL — SOLO RUN');
   }
 });
+net.onRoom((info) => {
+  if (info.supported !== false) applyRoomToUrl(info.code);
+  updateRoomUI();
+  updateNetworkHUD();
+  updateLadder(true);
+});
 net.init();
 updateNetworkHUD();
+updateRoomUI();
 
 if (new URLSearchParams(location.search).has('debug')) {
   window.__snake = {
@@ -3935,6 +4065,10 @@ if (new URLSearchParams(location.search).has('debug')) {
     hashSeed,
     makeRng,
     gameRandom,
+    inviteFriends,
+    leavePrivateRoom,
+    makeRoomCode,
+    roomInviteUrl,
     get remoteSnapshot() { return remoteSnapshot; },
     get remoteRenderCount() {
       return { body: remoteBodyMesh.count, heads: remoteHeadMesh.count };
