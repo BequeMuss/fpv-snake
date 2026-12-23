@@ -66,8 +66,8 @@ authentication — do not treat it as anti-cheat.
 
 | Event | Direction | Payload |
 | --- | --- | --- |
-| `state` | client → server | `{ snake, dir, score, boosting, palette, stepDuration, alive }` |
-| `state` | server → client | `{ players: { [socketId]: { snake, dir, score, boosting, palette, stepDuration, alive } }, fruits, lobby, rev }` |
+| `state` | client → server | `{ snake, dir, score, name?, boosting, palette, stepDuration, alive }` |
+| `state` | server → client | `{ players: { [socketId]: { name, snake, dir, score, boosting, palette, stepDuration, alive } }, fruits, lobby, rev }` |
 | `lobby` | client → server | `{ mapSize?, fruitCount? }` |
 | `lobby` | server → client | `{ mapSize, fruitCount }` |
 | `lobby-locked` | server → client | `{ lobby }` when a map resize is refused because a run is in progress |
@@ -83,6 +83,10 @@ for 12 seconds.
 client reports it with `eat` (after a small proximity sanity check against that
 client's published head) and immediately fills the board back up to
 `fruitCount`.
+
+`name` is an optional display name, sanitized (control characters stripped,
+whitespace collapsed, capped at 12 characters) and defaulted to `SNAKE`. An
+older relay that omits it still works; clients fall back to the default name.
 
 The map can be changed only while no snake is active, because resizing
 mid-run could leave bodies outside the board. Fruit count can change at any

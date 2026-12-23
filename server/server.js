@@ -14,6 +14,8 @@ const MAX_FRUITS = 5;
 const SNAPSHOT_MS = 50; // 20 broadcasts per second
 const STALE_MS = 12000;
 const MIN_STATE_GAP_MS = 12; // ignores floods, while allowing 20 Hz clients
+const NAME_MAX = 12;
+const DEFAULT_NAME = "SNAKE";
 
 // One shared lobby for everyone connected to this relay. The map size and the
 // number of fruits are owned by the server so every browser plays the same
@@ -132,6 +134,17 @@ function sanitizeDir(rawDir) {
   return { x, z };
 }
 
+// Names are cosmetic and shown to everyone in the lobby, so strip control
+// characters and cap the length like everything else clients send.
+function sanitizeName(rawName) {
+  if (typeof rawName !== "string") return "";
+  return rawName
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, NAME_MAX);
+}
+
 function makeSpawnSnake(spawn) {
   const grid = lobby.mapSize;
   const snake = [];
@@ -153,6 +166,7 @@ function createPlayer(id) {
     score: 0,
     boosting: false,
     palette: "classic",
+    name: DEFAULT_NAME,
     stepDuration: 0.172,
     alive: true,
     lastStateAt: 0,
@@ -162,6 +176,7 @@ function createPlayer(id) {
 
 function publicPlayer(player) {
   return {
+    name: player.name,
     snake: player.snake,
     dir: player.dir,
     score: player.score,
@@ -364,6 +379,8 @@ io.on("connection", (socket) => {
     player.score = clampInt(payload.score, 0, 9999999, player.score);
     player.boosting = Boolean(payload.boosting);
     player.palette = PALETTES.has(payload.palette) ? payload.palette : "classic";
+    const name = sanitizeName(payload.name);
+    if (name) player.name = name;
     player.stepDuration = Math.min(
       1,
       Math.max(0.05, Number(payload.stepDuration) || player.stepDuration)

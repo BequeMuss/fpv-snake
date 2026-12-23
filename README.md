@@ -58,6 +58,10 @@ Full deployment, CORS lock-down, and protocol details are in
   payload and broadcasts everyone's latest state.
 - Remote snakes are smoothly interpolated between 20 Hz snapshots, colored
   from each player's Design Lab choice, and mirrored on the minimap.
+- Every player can set an **online name** in the Design Lab (up to 12
+  characters). The relay carries it with each snapshot. A live **SNAKES**
+  ladder under the minimap ranks the top five by length (then score), marks
+  your row with `· YOU`, and toasts when players join, leave, or take the lead.
 - Fruit is **shared**: the relay owns fruit positions, kinds, and count, so
   every snake in the lobby races for the same fruit. Eating a fruit removes it
   for everyone and the relay drops a fresh one.
@@ -85,7 +89,8 @@ On touch devices: swipe left/right to steer, or use the on-screen buttons.
 
 Choose **DESIGN** on the title screen to customize the game. Changes apply instantly and are saved on the device.
 
-- **Snake color** — Classic, Emerald, Royal, Grape, Lava, Candy, or Gold.
+- **Online name** - shown to other snakes in the ladder and join/leave toasts (blank becomes `SNAKE`).
+- **Snake color** - Classic, Emerald, Royal, Grape, Lava, Candy, or Gold.
 - **Fruit skin** — Mixed, or a single skin: Apple, Orange, Banana, Berry, Melon, Cherry.
 - **Fruit on board** — 1, 3, or 5 simultaneous fruits to chase (lobby-wide online).
 - **Map size** — 25 × 25, 35 × 35, or 45 × 45 (lobby-wide online).

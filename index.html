@@ -70,6 +70,10 @@
       <span class="dot"></span>
       <span id="map-size">25 × 25</span>
     </div>
+    <div id="ladder-wrap" hidden>
+      <div class="panel-label">SNAKES <span>LIVE</span></div>
+      <ol id="ladder-list"></ol>
+    </div>
   </aside>
 
   <div id="combo-badge">
@@ -169,6 +173,14 @@
         <div class="modal-eyebrow">MAKE IT YOURS</div>
         <h2 class="modal-title">DESIGN LAB</h2>
         <p class="modal-copy">Pick a look — everything applies instantly and is saved on this device.</p>
+
+        <div class="design-section">
+          <div class="design-label"><span>ONLINE NAME</span><b>SHOWN TO OTHER SNAKES</b></div>
+          <div class="name-row">
+            <input id="name-input" class="name-input" type="text" maxlength="12" placeholder="PLAYER" autocomplete="nickname" spellcheck="false" aria-label="Online player name">
+            <span class="name-count" id="name-count">0/12</span>
+          </div>
+        </div>
 
         <div class="design-section">
           <div class="design-label"><span>SNAKE COLOR</span><b id="snake-color-name">CLASSIC</b></div>

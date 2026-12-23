@@ -173,6 +173,10 @@ const pauseSoundVal = $('pause-sound-val');
 const volumeRange = $('volume-range');
 const cameraPauseBtn = $('camera-pause-btn');
 const menuPauseBtn = $('menu-pause-btn');
+const nameInput = $('name-input');
+const nameCount = $('name-count');
+const ladderWrap = $('ladder-wrap');
+const ladderList = $('ladder-list');
 
 /* ═══════════════════════════════════════════════════════════════
    SAVE / LOAD
@@ -206,7 +210,16 @@ function saveOptions() {
 // Sound is a device preference rather than a look, so it lives apart from the
 // Design Lab options (which are partly lobby-synced).
 const SETTINGS_KEY = 'classic-snake-3d-settings';
-const DEFAULT_SETTINGS = { muted: false, volume: 0.5 };
+const DEFAULT_SETTINGS = { muted: false, volume: 0.5, name: '' };
+const NAME_MAX = 12;
+function sanitizePlayerName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
+}
 function loadSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { saved = {}; }
@@ -215,6 +228,7 @@ function loadSettings() {
   out.volume = Number(out.volume);
   if (!Number.isFinite(out.volume)) out.volume = DEFAULT_SETTINGS.volume;
   out.volume = clamp(out.volume, 0, 1);
+  out.name = typeof out.name === 'string' ? sanitizePlayerName(out.name) : '';
   return out;
 }
 function saveSettings() {
@@ -1932,6 +1946,17 @@ function updateDesignUI() {
       ? shortFloorName(state.floorName)
       : 'CHECKER';
   }
+  updateNameUI();
+}
+
+function updateNameUI() {
+  if (!nameInput) return;
+  const active = document.activeElement === nameInput;
+  if (!active && nameInput.value !== state.settings.name) nameInput.value = state.settings.name;
+  if (nameCount) {
+    const shown = active ? nameInput.value : state.settings.name;
+    nameCount.textContent = `${shown.length}/${NAME_MAX}`;
+  }
 }
 
 function applyOptions() {
@@ -2020,6 +2045,140 @@ function updateNetworkHUD() {
     : 'Multiplayer server not configured';
   setText(netCount, hud);
   setText(startNet, start);
+}
+
+/* ── live lobby ladder ──────────────────────────────────── */
+const LADDER_LIMIT = 5;
+const LADDER_INTERVAL_MS = 250;
+let ladderSignature = '';
+let ladderRoster = new Map();
+let ladderRosterReady = false;
+let ladderLeaderId = null;
+let lastLadderAt = -Infinity;
+
+const displayPlayerName = (name) => String(name || '').trim().toUpperCase() || 'SNAKE';
+
+function resetLadderTracking() {
+  ladderRoster.clear();
+  ladderRosterReady = false;
+  ladderLeaderId = null;
+}
+
+function updateLadder(force = false) {
+  if (!ladderWrap || !ladderList) return;
+  const now = performance.now();
+  if (!force && now - lastLadderAt < LADDER_INTERVAL_MS) return;
+  lastLadderAt = now;
+
+  if (!onlineLobby()) {
+    resetLadderTracking();
+    if (!ladderWrap.hidden) ladderWrap.hidden = true;
+    if (ladderSignature !== '') {
+      ladderSignature = '';
+      ladderList.replaceChildren();
+    }
+    return;
+  }
+
+  const activeRun =
+    state.mode === 'countdown' || state.mode === 'playing' ||
+    state.mode === 'paused' || state.mode === 'dying';
+  const rows = [];
+
+  for (const remote of remoteSnapshot) {
+    const len = remote.snake ? remote.snake.length : 0;
+    if (!len) continue;
+    rows.push({
+      id: remote.id,
+      name: sanitizePlayerName(remote.name) || 'SNAKE',
+      len,
+      score: Number(remote.score) || 0,
+      palette: remote.palette,
+      me: false,
+    });
+  }
+  if (activeRun && state.snake.length) {
+    rows.push({
+      id: net.selfId || '__self__',
+      name: state.settings.name || 'SNAKE',
+      len: state.snake.length,
+      score: state.score,
+      palette: state.options.snake,
+      me: true,
+    });
+  }
+
+  rows.sort((a, b) =>
+    (b.len - a.len) ||
+    (b.score - a.score) ||
+    String(a.id).localeCompare(String(b.id))
+  );
+
+  if (activeRun) {
+    const seen = new Set();
+    for (const row of rows) {
+      if (row.me) continue;
+      seen.add(row.id);
+      const known = ladderRoster.has(row.id);
+      if (!known && ladderRosterReady) toast(`${displayPlayerName(row.name)} JOINED`);
+      ladderRoster.set(row.id, row.name);
+    }
+    for (const [id, name] of [...ladderRoster]) {
+      if (seen.has(id)) continue;
+      ladderRoster.delete(id);
+      if (ladderRosterReady) toast(`${displayPlayerName(name)} LEFT`);
+    }
+    ladderRosterReady = true;
+
+    if (rows.length >= 2) {
+      const leader = rows[0];
+      if (ladderLeaderId === null) {
+        ladderLeaderId = leader.id;
+      } else if (ladderLeaderId !== leader.id) {
+        ladderLeaderId = leader.id;
+        toast(leader.me ? '★ YOU TAKE THE LEAD' : `★ ${displayPlayerName(leader.name)} TAKES THE LEAD`);
+      }
+    } else {
+      ladderLeaderId = null;
+    }
+  } else {
+    resetLadderTracking();
+  }
+
+  const top = rows.slice(0, LADDER_LIMIT);
+  ladderWrap.hidden = top.length === 0;
+  const signature = top
+    .map((r) => [r.id, r.name, r.len, r.score, r.palette, r.me ? 1 : 0].join('\u0001'))
+    .join('\u0002');
+  if (signature === ladderSignature) return;
+  ladderSignature = signature;
+
+  const frag = document.createDocumentFragment();
+  top.forEach((row, index) => {
+    const li = document.createElement('li');
+    li.className = 'ladder-row' + (row.me ? ' me' : '');
+
+    const rank = document.createElement('span');
+    rank.className = 'ladder-rank';
+    rank.textContent = String(index + 1);
+
+    const dot = document.createElement('span');
+    dot.className = 'ladder-dot';
+    const pal = SNAKE_PALETTES[row.palette] || SNAKE_PALETTES.classic;
+    dot.style.background = hexCss(pal.colors[0]);
+
+    const name = document.createElement('span');
+    name.className = 'ladder-name';
+    name.textContent = row.name;
+
+    const len = document.createElement('span');
+    len.className = 'ladder-len';
+    len.textContent = String(row.len);
+
+    li.append(rank, dot, name, len);
+    frag.appendChild(li);
+  });
+  ladderList.replaceChildren(frag);
 }
 
 function updateHUD() {
@@ -2155,6 +2314,7 @@ function startGame() {
   countdownEl.classList.add('active');
   setCountdownText('3');
   audio.beep(false);
+  updateLadder(true);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -2173,6 +2333,7 @@ function toMenu() {
   showScreen('start');
   startBest.textContent = padScore(state.best);
   updateHUD();
+  updateLadder(true);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -2363,6 +2524,7 @@ function finishDeath() {
   if (shareBtn) shareBtn.textContent = isCoarse && typeof navigator.share === 'function' ? 'SHARE RESULT' : 'COPY RESULT';
   startBest.textContent = padScore(state.best);
   updateHUD();
+  updateLadder(true);
   showScreen('over');
 }
 
@@ -2917,6 +3079,7 @@ function networkSnapshot(alive) {
     snake: state.snake.slice(0, MAX_REMOTE_SEGMENTS),
     dir: { x: state.dir.x, z: state.dir.z },
     score: state.score,
+    name: state.settings.name,
     boosting: state.boosting,
     palette: state.options.snake,
     // The remote renderer uses this as its interpolation time. Boosting makes
@@ -3011,6 +3174,7 @@ function update(dt) {
   syncFruitSource();
   updateSnakeVisuals();
   updateRemoteVisuals(visualDt);
+  updateLadder();
   updateFruitVisuals(visualDt);
   updateEnvironment(visualDt);
   updateParticles(visualDt);
@@ -3092,6 +3256,25 @@ shareBtn.addEventListener('click', () => shareRun());
 soundBtn.addEventListener('click', () => toggleMute());
 pauseSoundBtn.addEventListener('click', () => toggleMute());
 volumeRange.addEventListener('input', () => setVolume(volumeRange.value / 100));
+
+nameInput.addEventListener('input', () => {
+  state.settings.name = sanitizePlayerName(nameInput.value);
+  saveSettings();
+  updateNameUI();
+});
+nameInput.addEventListener('blur', () => {
+  const clean = sanitizePlayerName(nameInput.value);
+  state.settings.name = clean;
+  nameInput.value = clean;
+  saveSettings();
+  updateNameUI();
+  updateLadder(true);
+});
+nameInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  nameInput.blur();
+});
 
 floorFileBtn.addEventListener('click', () => floorFileInput.click());
 floorFileInput.addEventListener('change', () => {
@@ -3232,6 +3415,7 @@ net.onLobbyLocked(() => {
 
 net.onStatus((info) => {
   updateNetworkHUD();
+  if (info.status !== 'online') updateLadder(true);
   if (info.status === 'online') {
     toast(info.count > 1 ? `MULTIPLAYER · ${info.count} SNAKES` : 'MULTIPLAYER ONLINE');
   } else if (info.status === 'offline') {

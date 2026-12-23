@@ -10,6 +10,17 @@ const STALE_MS = 12000;
 const MAP_SIZES = [25, 35, 45];
 const FRUIT_KINDS = new Set(['apple', 'orange', 'banana', 'berry', 'melon', 'cherry']);
 const MAX_FRUITS = 5;
+const NAME_MAX = 12;
+const DEFAULT_NAME = 'SNAKE';
+
+function sanitizeName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
+}
 
 const remotes = new Map();
 const listeners = new Set();
@@ -193,6 +204,7 @@ function updateRemote(id, raw, now) {
       duration,
       dir: sanitizeDir(raw.dir),
       palette: 'classic',
+      name: DEFAULT_NAME,
       score: 0,
       boosting: false,
       alive: true,
@@ -233,6 +245,7 @@ function updateRemote(id, raw, now) {
 
   remote.dir = sanitizeDir(raw.dir);
   remote.palette = typeof raw.palette === 'string' ? raw.palette : 'classic';
+  remote.name = sanitizeName(raw.name) || DEFAULT_NAME;
   remote.score = Math.max(0, Math.floor(Number(raw.score) || 0));
   remote.boosting = Boolean(raw.boosting);
   remote.alive = raw.alive !== false;
@@ -264,6 +277,7 @@ function sampleRemotePlayers(now = performance.now()) {
       snake,
       dir: remote.dir,
       palette: remote.palette,
+      name: remote.name,
       score: remote.score,
       boosting: remote.boosting,
     });
@@ -432,6 +446,7 @@ export const net = {
       snake: snapshot.snake,
       dir: snapshot.dir,
       score: snapshot.score,
+      name: sanitizeName(snapshot.name) || DEFAULT_NAME,
       boosting: snapshot.boosting,
       palette: snapshot.palette,
       stepDuration: snapshot.stepDuration,
