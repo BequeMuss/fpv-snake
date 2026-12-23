@@ -90,6 +90,8 @@ On touch devices: swipe left/right to steer, or use the on-screen buttons.
 Choose **DESIGN** on the title screen to customize the game. Changes apply instantly and are saved on the device.
 
 - **Online name** - shown to other snakes in the ladder and join/leave toasts (blank becomes `SNAKE`).
+- **Lifetime stats** - best score, best length, best chain, runs finished, total fruit eaten, and record streak (consecutive runs that set a new personal best).
+- **Achievements** - eight unlockable badges: First Bite (eat 1 fruit), Fruit Feast (20 fruit in one run), Chain Master (x5 chain), Half Century (length 50), Big Board (length 10 on 45 x 45), High Roller (500 in one run), Orchard (100 fruit total), and Regular (finish 10 runs).
 - **Snake color** - Classic, Emerald, Royal, Grape, Lava, Candy, or Gold.
 - **Fruit skin** — Mixed, or a single skin: Apple, Orange, Banana, Berry, Melon, Cherry.
 - **Fruit on board** — 1, 3, or 5 simultaneous fruits to chase (lobby-wide online).
@@ -104,7 +106,7 @@ Choose **DESIGN** on the title screen to customize the game. Changes apply insta
 - Each fruit scores independently, so more fruit means more chances to chain.
 - Sprint drains the sprint meter; it recharges when released.
 - Hitting the garden fence or your own body ends the run.
-- Best score and design choices are saved in `localStorage`.
+- Best score, lifetime stats, achievements, and design choices are saved in `localStorage`. Run stats are finalized when the run ends; achievement unlocks are announced with a toast.
 
 ## Files
 

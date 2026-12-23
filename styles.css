@@ -1284,6 +1284,98 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   letter-spacing: 0.04em;
   color: var(--ink-soft);
 }
+/* ── lifetime stats + achievements ───────────────────────── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.stat-tile {
+  padding: 9px 11px 8px;
+  background: var(--paper);
+  border: 2px solid rgba(50, 76, 43, 0.22);
+  border-radius: 4px;
+  box-shadow: inset 1px 1px 0 rgba(50, 76, 43, 0.06);
+}
+.stat-tile label {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+.stat-tile strong {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--green-dark);
+}
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.achievement {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  background: var(--paper);
+  border: 2px dashed rgba(50, 76, 43, 0.25);
+  border-radius: 4px;
+  opacity: 0.55;
+  transition: transform 0.12s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+.achievement .ach-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  background: rgba(50, 76, 43, 0.1);
+  color: var(--ink-soft);
+  font-family: var(--font-display);
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.achievement .ach-text { min-width: 0; }
+.achievement .ach-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 7px;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.achievement .ach-desc {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+}
+.achievement.unlocked {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--green-dark);
+  background: linear-gradient(180deg, #fffdf2, #f3f6d8);
+  box-shadow: 2px 2px 0 rgba(57, 112, 47, 0.18);
+}
+.achievement.unlocked .ach-icon {
+  background: var(--green-dark);
+  color: #fff9e6;
+}
+.achievement.unlocked .ach-name { color: var(--green-dark); }
+
 .design-modal .modal-actions { margin-top: 20px; }
 .design-modal .modal-foot { text-align: center; }
 
@@ -1564,6 +1656,14 @@ body:not(.playing) #touch-controls { opacity: 0; pointer-events: none; }
   .theme-name { font-size: 10px; }
   .design-section { margin-top: 14px; }
   .seg { min-width: 48px; padding: 8px 10px; }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .stat-tile { padding: 7px 9px 6px; }
+  .stat-tile label { font-size: 11px; }
+  .stat-tile strong { font-size: 15px; }
+  .achievement-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .achievement { padding: 6px 7px; gap: 6px; }
+  .achievement .ach-icon { width: 28px; height: 28px; font-size: 7px; }
+  .achievement .ach-desc { font-size: 11px; }
   .actions { flex-wrap: wrap; }
   .actions .btn { min-width: 0; flex: 1 1 100%; }
 }

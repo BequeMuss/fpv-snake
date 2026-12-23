@@ -61,6 +61,18 @@ const FRUIT_INFO = {
 };
 const FRUIT_KINDS = Object.keys(FRUIT_INFO);
 
+const ACHIEVEMENTS = [
+  { id: 'first_bite', icon: '●', name: 'FIRST BITE', desc: 'Eat your first fruit' },
+  { id: 'fruit_20', icon: '×20', name: 'FRUIT FEAST', desc: 'Eat 20 fruit in one run' },
+  { id: 'combo_5', icon: '×5', name: 'CHAIN MASTER', desc: 'Reach a x5 chain' },
+  { id: 'length_50', icon: '50', name: 'HALF CENTURY', desc: 'Grow to length 50' },
+  { id: 'board_45', icon: '45²', name: 'BIG BOARD', desc: 'Reach length 10 on 45×45' },
+  { id: 'score_500', icon: '500', name: 'HIGH ROLLER', desc: 'Score 500 in one run' },
+  { id: 'fruit_100', icon: '100', name: 'ORCHARD', desc: 'Eat 100 fruit in total' },
+  { id: 'runs_10', icon: '10', name: 'REGULAR', desc: 'Finish 10 runs' },
+];
+const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
+
 const THEMES = {
   garden: {
     name: 'GARDEN', zenith: 0x2b78d1, mid: 0x7dbff5, horizon: 0xfaebc7, sunTint: 0xffc975,
@@ -177,6 +189,14 @@ const nameInput = $('name-input');
 const nameCount = $('name-count');
 const ladderWrap = $('ladder-wrap');
 const ladderList = $('ladder-list');
+const statBestScore = $('stat-best-score');
+const statBestLength = $('stat-best-length');
+const statBestCombo = $('stat-best-combo');
+const statRuns = $('stat-runs');
+const statTotalFruit = $('stat-fruit');
+const statStreak = $('stat-streak');
+const achievementGrid = $('achievement-grid');
+const achievementCount = $('ach-count');
 
 /* ═══════════════════════════════════════════════════════════════
    SAVE / LOAD
@@ -188,6 +208,36 @@ function loadBest() {
 }
 function saveBest(v) {
   try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) { /* ignore */ }
+}
+
+const STATS_KEY = 'classic-snake-3d-stats';
+const DEFAULT_STATS = {
+  runs: 0,
+  totalFruit: 0,
+  bestLength: 0,
+  bestCombo: 1,
+  bestScore: 0,
+  bestRunFruit: 0,
+  recordStreak: 0,
+  bestStreak: 0,
+  achievements: [],
+};
+function loadStats() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STATS_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const out = { ...DEFAULT_STATS, achievements: [] };
+  for (const key of ['runs', 'totalFruit', 'bestLength', 'bestCombo', 'bestScore', 'bestRunFruit', 'recordStreak', 'bestStreak']) {
+    const n = Number(saved[key]);
+    if (Number.isFinite(n) && n >= 0) out[key] = Math.floor(n);
+  }
+  out.bestCombo = Math.max(1, out.bestCombo);
+  out.bestScore = Math.max(out.bestScore, loadBest());
+  const unlocked = Array.isArray(saved.achievements) ? saved.achievements : [];
+  out.achievements = [...new Set(unlocked.filter((id) => ACHIEVEMENT_IDS.includes(id)))];
+  return out;
+}
+function saveStats() {
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(state.stats)); } catch (e) { /* ignore */ }
 }
 
 const OPTIONS_KEY = 'classic-snake-3d-design';
@@ -362,6 +412,12 @@ const audio = {
     this.tone(440, 0.045, { type: 'square', vol: 0.025 });
   },
 
+  achievement() {
+    const seq = [659.25, 880, 1318.51];
+    seq.forEach((f, i) => this.tone(f, 0.14, { type: 'square', vol: 0.06, delay: i * 0.09 }));
+    this.tone(1760, 0.24, { type: 'triangle', vol: 0.05, delay: 0.27 });
+  },
+
   setMuted(muted) {
     this.muted = muted;
     if (this.master && this.ctx) {
@@ -422,6 +478,7 @@ const state = {
   time: 0,
   menuAngle: 0.6,
   settings: loadSettings(),
+  stats: loadStats(),
   lastRecord: false,
   countdownHideTimer: null,
   designReturn: 'start',
@@ -1947,6 +2004,7 @@ function updateDesignUI() {
       : 'CHECKER';
   }
   updateNameUI();
+  updateStatsUI();
 }
 
 function updateNameUI() {
@@ -1957,6 +2015,108 @@ function updateNameUI() {
     const shown = active ? nameInput.value : state.settings.name;
     nameCount.textContent = `${shown.length}/${NAME_MAX}`;
   }
+}
+
+/* ── lifetime stats + achievements ──────────────────────── */
+function ensureAchievementUI() {
+  if (!achievementGrid || achievementGrid.childElementCount) return;
+  const frag = document.createDocumentFragment();
+  for (const a of ACHIEVEMENTS) {
+    const el = document.createElement('div');
+    el.className = 'achievement';
+    el.dataset.id = a.id;
+    el.title = `${a.name} — ${a.desc}`;
+    const icon = document.createElement('span');
+    icon.className = 'ach-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = a.icon;
+    const text = document.createElement('span');
+    text.className = 'ach-text';
+    const name = document.createElement('span');
+    name.className = 'ach-name';
+    name.textContent = a.name;
+    const desc = document.createElement('span');
+    desc.className = 'ach-desc';
+    desc.textContent = a.desc;
+    text.append(name, desc);
+    el.append(icon, text);
+    frag.appendChild(el);
+  }
+  achievementGrid.appendChild(frag);
+}
+
+function updateStatsUI() {
+  ensureAchievementUI();
+  const s = state.stats;
+  const runActive =
+    state.mode === 'countdown' || state.mode === 'playing' ||
+    state.mode === 'paused' || state.mode === 'dying';
+  const bestScore = Math.max(s.bestScore, state.best);
+  const bestLength = Math.max(s.bestLength, runActive ? state.maxLen : 0);
+  const bestCombo = Math.max(s.bestCombo, runActive ? state.bestCombo : 1);
+  if (statBestScore) statBestScore.textContent = bestScore.toLocaleString('en-US');
+  if (statBestLength) statBestLength.textContent = String(bestLength);
+  if (statBestCombo) statBestCombo.textContent = 'x' + bestCombo;
+  if (statRuns) statRuns.textContent = String(s.runs);
+  if (statTotalFruit) statTotalFruit.textContent = String(s.totalFruit);
+  if (statStreak) statStreak.textContent = String(s.bestStreak);
+  const unlocked = new Set(s.achievements);
+  if (achievementGrid) {
+    for (const el of achievementGrid.children) {
+      const on = unlocked.has(el.dataset.id);
+      el.classList.toggle('unlocked', on);
+      el.classList.toggle('locked', !on);
+      el.setAttribute('aria-label', `${el.title} — ${on ? 'unlocked' : 'locked'}`);
+    }
+  }
+  if (achievementCount) {
+    achievementCount.textContent = `${s.achievements.length} / ${ACHIEVEMENTS.length}`;
+  }
+}
+
+function checkAchievements(live = false) {
+  const s = state.stats;
+  const have = new Set(s.achievements);
+  const runLen = Math.max(state.maxLen, state.snake.length);
+  const lifetimeFruit = s.totalFruit + (live ? state.eaten : 0);
+  const tests = {
+    first_bite: state.eaten >= 1,
+    fruit_20: state.eaten >= 20,
+    combo_5: Math.max(state.bestCombo, state.combo) >= 5,
+    length_50: runLen >= 50,
+    board_45: GRID === 45 && runLen >= 10,
+    score_500: state.score >= 500,
+    fruit_100: lifetimeFruit >= 100,
+    runs_10: s.runs >= 10,
+  };
+  const fresh = ACHIEVEMENTS.filter((a) => !have.has(a.id) && tests[a.id]);
+  if (!fresh.length) return fresh;
+  for (const a of fresh) s.achievements.push(a.id);
+  saveStats();
+  updateStatsUI();
+  audio.achievement();
+  if (fresh.length === 1) toast(`★ ${fresh[0].name} UNLOCKED`);
+  else toast(`★ ${fresh.length} ACHIEVEMENTS UNLOCKED`);
+  return fresh;
+}
+
+function recordRunStats(record) {
+  const s = state.stats;
+  s.runs += 1;
+  s.totalFruit += state.eaten;
+  s.bestLength = Math.max(s.bestLength, state.maxLen, state.snake.length);
+  s.bestCombo = Math.max(s.bestCombo, state.bestCombo);
+  s.bestScore = Math.max(s.bestScore, state.best);
+  s.bestRunFruit = Math.max(s.bestRunFruit, state.eaten);
+  if (record) {
+    s.recordStreak += 1;
+    s.bestStreak = Math.max(s.bestStreak, s.recordStreak);
+  } else {
+    s.recordStreak = 0;
+  }
+  saveStats();
+  updateStatsUI();
+  checkAchievements(false);
 }
 
 function applyOptions() {
@@ -2520,6 +2680,7 @@ function finishDeath() {
   overBest.textContent = state.best.toLocaleString('en-US');
   overReason.textContent = state.deathReason;
   recordBadge.classList.toggle('show', record);
+  recordRunStats(record);
   setShareStatus('');
   if (shareBtn) shareBtn.textContent = isCoarse && typeof navigator.share === 'function' ? 'SHARE RESULT' : 'COPY RESULT';
   startBest.textContent = padScore(state.best);
@@ -2637,6 +2798,7 @@ function tick() {
   }
 
   state.maxLen = Math.max(state.maxLen, state.snake.length);
+  checkAchievements(true);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -3431,6 +3593,9 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.__snake = {
     state,
     die,
+    achievements: ACHIEVEMENTS,
+    checkAchievements,
+    updateStatsUI,
     spawnFood: spawnFruit,
     spawnFruit,
     syncFruitCount,
